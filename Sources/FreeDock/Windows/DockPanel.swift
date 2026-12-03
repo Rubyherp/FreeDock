@@ -10,7 +10,7 @@ private final class DockHostingView<Content: View>: NSHostingView<Content> {
   }
 }
 
-class DockPanel: NSPanel, NSWindowDelegate {
+class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   let dockID: UUID
   var dockOrientation: Orientation = .horizontal
   var autoHideDelay: TimeInterval = 1
@@ -28,6 +28,8 @@ class DockPanel: NSPanel, NSWindowDelegate {
     }
   }
   weak var dockDelegate: DockPanelDelegate?
+  @Published private(set) var isPositionLocked = false
+  @Published private(set) var isUserResizing = false
   private weak var hostingView: NSView?
   private var hideWorkItem: DispatchWorkItem?
   private var revealCompletionWorkItem: DispatchWorkItem?
@@ -146,9 +148,10 @@ class DockPanel: NSPanel, NSWindowDelegate {
     quickLaunchKeyModeEnabled = enabled
   }
 
-  func setPositionLocked(_: Bool) {
+  func setPositionLocked(_ locked: Bool) {
     // Moving is owned exclusively by DockDragHandleView so AppKit never
     // mistakes an icon reorder gesture for a background-window drag.
+    if isPositionLocked != locked { isPositionLocked = locked }
     isMovableByWindowBackground = false
   }
 
@@ -192,6 +195,7 @@ class DockPanel: NSPanel, NSWindowDelegate {
       ? resizeReferenceEdge
       : resizeAnchorEdge(for: originalFrame)
     hosting.invalidateIntrinsicContentSize()
+    hosting.layoutSubtreeIfNeeded()
     let intrinsicSize = hosting.fittingSize
     let enforcedSize = enforcedSize(for: intrinsicSize)
     let anchoredFrame = DockPanelResizeGeometry.anchoredFrame(
@@ -417,6 +421,8 @@ class DockPanel: NSPanel, NSWindowDelegate {
 
     guard isFirstResizeInteraction else { return token }
 
+    isUserResizing = true
+
     moveCompletionWorkItem?.cancel()
     moveCompletionWorkItem = nil
     isUserMovingWindow = false
@@ -432,6 +438,8 @@ class DockPanel: NSPanel, NSWindowDelegate {
     guard resizeInteractionTokens.remove(token) != nil else { return }
     transientInteractionTokens.remove(token)
     guard resizeInteractionTokens.isEmpty else { return }
+
+    isUserResizing = false
 
     resizeReferenceFrame = nil
     resizeReferenceEdge = nil
@@ -464,6 +472,7 @@ class DockPanel: NSPanel, NSWindowDelegate {
     resizeReferenceFrame = nil
     resizeReferenceEdge = nil
     quickLaunchKeyModeEnabled = false
+    isUserResizing = false
     isUserMovingWindow = false
     isAutoHidden = false
     isAutoHideRevealInProgress = false

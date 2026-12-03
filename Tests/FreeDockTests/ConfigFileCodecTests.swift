@@ -21,7 +21,8 @@ struct ConfigFileCodecTests {
       profiles: [firstProfile, secondProfile],
       activeProfileID: secondProfile.id,
       recentFiles: [record],
-      themes: [DockTheme(name: "Work Glass", dock: firstDock)]
+      themes: [DockTheme(name: "Work Glass", dock: firstDock)],
+      lockPositions: true
     )
 
     let decoded = try ConfigFileCodec.decode(
@@ -36,6 +37,21 @@ struct ConfigFileCodecTests {
     #expect(decoded.activeProfileID == secondProfile.id)
     #expect(decoded.recentFiles.compactMap { $0.fileURL } == [recentURL])
     #expect(decoded.themes.map(\.name) == ["Work Glass"])
+    #expect(decoded.lockPositions)
+  }
+
+  @Test("Legacy configuration defaults dock positions to unlocked")
+  func legacyLockPositionsDefault() throws {
+    let data = Data(
+      """
+      {
+        "formatVersion": \(AppConfig.currentFormatVersion),
+        "profiles": []
+      }
+      """.utf8)
+
+    let decoded = try ConfigFileCodec.decode(data)
+    #expect(!decoded.lockPositions)
   }
 
   @Test("Future configuration formats are rejected")

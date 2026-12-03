@@ -9,7 +9,35 @@ struct DockItemPresentation {
   let kindDescription: String
   let badgeSymbolName: String?
 
+  private final class Cached: NSObject {
+    let value: DockItemPresentation
+    let expiresAt = Date().addingTimeInterval(2)
+    init(_ value: DockItemPresentation) { self.value = value }
+  }
+
+  private static let cache: NSCache<NSString, Cached> = {
+    let cache = NSCache<NSString, Cached>()
+    cache.countLimit = 512
+    return cache
+  }()
+
   static func resolve(_ item: DockItem) -> DockItemPresentation {
+    // Include every persisted customization and Trash state in the key.
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    let data = (try? encoder.encode(item)) ?? Data()
+    let key =
+      (data.base64EncodedString()
+      + (item.kind == .trash ? String(TrashMonitor.shared.isEmpty) : "")) as NSString
+    if let cached = cache.object(forKey: key), cached.expiresAt > Date() {
+      return cached.value
+    }
+    let value = resolveUncached(item)
+    cache.setObject(Cached(value), forKey: key)
+    return value
+  }
+
+  private static func resolveUncached(_ item: DockItem) -> DockItemPresentation {
     if item.kind == .trash {
       let isEmpty = TrashMonitor.shared.isEmpty
       let image =

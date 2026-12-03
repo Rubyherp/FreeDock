@@ -55,7 +55,8 @@ struct DockItemView: View {
   let isWindowPreviewAccessibilityTrusted: () -> Bool
   let isWindowPreviewScreenCaptureTrusted: () -> Bool
 
-  @ObservedObject private var monitor = RunningAppMonitor.shared
+  let isRunning: Bool
+  let isInteractionSuspended: Bool
   @ObservedObject private var trashMonitor = TrashMonitor.shared
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityDifferentiateWithoutColor)
@@ -78,22 +79,13 @@ struct DockItemView: View {
     presentation ?? DockItemPresentation.resolve(item)
   }
 
-  private var isRunning: Bool {
-    guard item.kind == .application,
-      let bundleID = resolvedPresentation.bundleID
-    else {
-      return false
-    }
-    return monitor.runningBundleIDs.contains(bundleID)
-  }
-
   private var magnificationAnchor: UnitPoint {
     orientation == .horizontal ? .bottom : .center
   }
 
   private var hoverOffset: CGSize {
-    orientation == .horizontal
-      ? CGSize(width: 0, height: isHovering ? -2 : 0)
+    orientation == .horizontal && !isInteractionSuspended
+      ? CGSize(width: 0, height: isHovering ? -1 : 0)
       : .zero
   }
 
@@ -106,8 +98,8 @@ struct DockItemView: View {
           .saturation(resolvedPresentation.isAvailable ? 1 : 0.15)
           .opacity(resolvedPresentation.isAvailable ? 1 : 0.58)
           .shadow(
-            color: .black.opacity(isHovering ? 0.25 : 0.14),
-            radius: isHovering ? 8 : 3,
+            color: .black.opacity(isHovering ? 0.16 : 0.08),
+            radius: isHovering ? 5 : 2,
             x: 0,
             y: 3
           )
@@ -129,7 +121,7 @@ struct DockItemView: View {
     .animation(
       reduceMotion
         ? nil
-        : .interpolatingSpring(stiffness: 300, damping: 4),
+        : .interpolatingSpring(stiffness: 300, damping: 12),
       value: bouncing
     )
     .animation(
@@ -160,6 +152,10 @@ struct DockItemView: View {
       }
     )
     .onHover(perform: updateHover)
+    .onChange(of: isInteractionSuspended) { suspended in
+      if suspended { updateHover(false) }
+    }
+    .onDisappear { updateHover(false) }
     .animation(
       reduceMotion ? nil : .easeOut(duration: 0.15),
       value: isHovering
@@ -637,6 +633,8 @@ struct DockItemView: View {
   }
 
   private func updateHover(_ hovering: Bool) {
+    guard isHovering != hovering else { return }
+    guard !hovering || !isInteractionSuspended else { return }
     if hovering {
       isHovering = true
       hoveredItem = item.id

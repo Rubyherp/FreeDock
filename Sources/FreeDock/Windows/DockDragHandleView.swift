@@ -95,12 +95,12 @@ class DockDragHandleView: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? {
     guard super.hitTest(point) != nil else { return nil }
     guard stripRect.contains(point) else { return nil }
-    guard !(dockPanel?.dockDelegate?.lockPositions ?? false) else { return nil }
+    guard !(dockPanel?.isPositionLocked ?? false) else { return nil }
     return self
   }
 
   private func updateAppearance(isHovered: Bool) {
-    let locked = dockPanel?.dockDelegate?.lockPositions ?? false
+    let locked = dockPanel?.isPositionLocked ?? false
     highlightLayer.backgroundColor =
       NSColor.labelColor
       .withAlphaComponent(isHovered ? 0.38 : 0)

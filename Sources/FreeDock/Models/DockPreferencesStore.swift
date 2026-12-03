@@ -99,6 +99,12 @@ final class DockPreferencesStore: ObservableObject {
   @Published private(set) var globalShortcuts: GlobalShortcutSettings
   @Published private(set) var themes: [DockTheme]
   @Published private(set) var shortcutError: String?
+  @Published private(set) var shortcutRegistrationWarnings: [String: String] = [:]
+
+  func setShortcutRegistrationWarnings(_ warnings: [String: String]) {
+    guard warnings != shortcutRegistrationWarnings else { return }
+    shortcutRegistrationWarnings = warnings
+  }
   @Published var selectedDockID: UUID?
   @Published var settingsSearchText = ""
 
@@ -219,7 +225,12 @@ final class DockPreferencesStore: ObservableObject {
 
   func replaceDock(_ dock: DockConfig) {
     guard let index = docks.firstIndex(where: { $0.id == dock.id }) else { return }
-    docks[index] = dock
+    if docks[index] != dock { docks[index] = dock }
+    if let profileIndex = profiles.firstIndex(where: { $0.id == activeProfileID }),
+      profiles[profileIndex].docks != docks
+    {
+      profiles[profileIndex].docks = docks
+    }
   }
 
   func updateSelected(_ change: DockPreferenceChange) {

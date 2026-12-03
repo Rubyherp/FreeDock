@@ -41,6 +41,7 @@ final class DockItemDragCoordinator: ObservableObject {
   private var globalMouseUpMonitor: Any?
   private var deferredFinishWorkItem: DispatchWorkItem?
   private var expiryWorkItem: DispatchWorkItem?
+  private var claimedSessionID: UUID?
 
   func beginDrag(
     profileID: UUID,
@@ -94,6 +95,16 @@ final class DockItemDragCoordinator: ObservableObject {
     endSession()
   }
 
+  /// A nested parent target and the icon beneath the pointer can both
+  /// receive the drop. Claim once and keep it alive while its provider loads.
+  func claimDrop(sessionID: UUID) -> Bool {
+    guard activeSession?.id == sessionID, claimedSessionID == nil else { return false }
+    claimedSessionID = sessionID
+    deferredFinishWorkItem?.cancel()
+    deferredFinishWorkItem = nil
+    return true
+  }
+
   func cancel() {
     endSession()
   }
@@ -134,7 +145,7 @@ final class DockItemDragCoordinator: ObservableObject {
   }
 
   private func scheduleDeferredFinish(for sessionID: UUID) {
-    guard activeSession?.id == sessionID else { return }
+    guard activeSession?.id == sessionID, claimedSessionID != sessionID else { return }
     deferredFinishWorkItem?.cancel()
     let work = DispatchWorkItem { [weak self] in
       self?.finish(sessionID: sessionID)
@@ -148,6 +159,7 @@ final class DockItemDragCoordinator: ObservableObject {
 
   private func endSession() {
     let endingSession = activeSession
+    claimedSessionID = nil
     deferredFinishWorkItem?.cancel()
     deferredFinishWorkItem = nil
     expiryWorkItem?.cancel()

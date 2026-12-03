@@ -7,6 +7,22 @@ import UniformTypeIdentifiers
 @Suite("Dock item drag coordinator")
 @MainActor
 struct DockItemDragCoordinatorTests {
+  @Test("Only one nested target can claim a drop, and stale claims cannot steal a new drag")
+  func exclusiveDropClaims() throws {
+    let coordinator = DockItemDragCoordinator()
+    _ = coordinator.beginDrag(profileID: UUID(), sourceDockID: UUID(), itemID: UUID())
+    let first = try #require(coordinator.activeSession)
+    #expect(coordinator.claimDrop(sessionID: first.id))
+    #expect(!coordinator.claimDrop(sessionID: first.id))
+    coordinator.finish(sessionID: first.id)
+    _ = coordinator.beginDrag(profileID: UUID(), sourceDockID: UUID(), itemID: UUID())
+    let second = try #require(coordinator.activeSession)
+    #expect(!coordinator.claimDrop(sessionID: first.id))
+    #expect(coordinator.claimDrop(sessionID: second.id))
+    coordinator.finish(sessionID: first.id)
+    #expect(coordinator.activeSession == second)
+    coordinator.cancel()
+  }
   @Test("Private drag providers round-trip the complete session")
   func providerRoundTrip() async {
     let profileID = UUID()

@@ -9,13 +9,15 @@ struct AppConfig: Codable, Sendable {
   var globalShortcuts: GlobalShortcutSettings
   var recentApplications: [RecentApplicationRecord]
   var themes: [DockTheme]
+  var lockPositions: Bool
 
   init(
     docks: [DockConfig] = [],
     recentFiles: [RecentFileRecord] = [],
     globalShortcuts: GlobalShortcutSettings = GlobalShortcutSettings(),
     recentApplications: [RecentApplicationRecord] = [],
-    themes: [DockTheme] = []
+    themes: [DockTheme] = [],
+    lockPositions: Bool = false
   ) {
     let profile = DockProfile(name: "Default", docks: docks)
     profiles = [profile]
@@ -30,6 +32,7 @@ struct AppConfig: Codable, Sendable {
       recentApplications
     )
     self.themes = themes
+    self.lockPositions = lockPositions
   }
 
   init(
@@ -38,7 +41,8 @@ struct AppConfig: Codable, Sendable {
     recentFiles: [RecentFileRecord] = [],
     globalShortcuts: GlobalShortcutSettings = GlobalShortcutSettings(),
     recentApplications: [RecentApplicationRecord] = [],
-    themes: [DockTheme] = []
+    themes: [DockTheme] = [],
+    lockPositions: Bool = false
   ) {
     let availableProfiles = profiles.isEmpty ? [DockProfile(name: "Default")] : profiles
     self.profiles = availableProfiles
@@ -59,6 +63,7 @@ struct AppConfig: Codable, Sendable {
       recentApplications
     )
     self.themes = themes
+    self.lockPositions = lockPositions
   }
 
   var docks: [DockConfig] {
@@ -89,6 +94,7 @@ struct AppConfig: Codable, Sendable {
     case globalShortcuts
     case recentApplications
     case themes
+    case lockPositions
   }
 
   init(from decoder: Decoder) throws {
@@ -112,6 +118,7 @@ struct AppConfig: Codable, Sendable {
       )) ?? []
     )
     themes = (try? container.decode([DockTheme].self, forKey: .themes)) ?? []
+    lockPositions = (try? container.decode(Bool.self, forKey: .lockPositions)) ?? false
 
     if let decodedProfiles = try container.decodeIfPresent([DockProfile].self, forKey: .profiles),
       !decodedProfiles.isEmpty
@@ -146,5 +153,6 @@ struct AppConfig: Codable, Sendable {
     try container.encode(globalShortcuts, forKey: .globalShortcuts)
     try container.encode(recentApplications, forKey: .recentApplications)
     try container.encode(themes, forKey: .themes)
+    try container.encode(lockPositions, forKey: .lockPositions)
   }
 }

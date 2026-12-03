@@ -9,13 +9,14 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
   init(store: DockPreferencesStore) {
     self.store = store
     let window = PreferencesWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 780, height: 570),
+      contentRect: NSRect(x: 0, y: 0, width: 940, height: 740),
       styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered,
       defer: false
     )
-    window.title = "FreeDock Preferences"
-    window.minSize = NSSize(width: 700, height: 500)
+    window.title = "FreeDock Settings"
+    window.titlebarAppearsTransparent = true
+    window.minSize = NSSize(width: 820, height: 640)
     window.isReleasedWhenClosed = false
     window.contentViewController = NSHostingController(
       rootView: DockPreferencesView(store: store)

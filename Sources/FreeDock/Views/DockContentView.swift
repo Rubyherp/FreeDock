@@ -2,144 +2,98 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct DockContentView: View {
-  private static let dockItemType = UTType.freeDockItem
+  static let dockItemType = UTType.freeDockItem
 
-  let panel: DockPanel
+  @ObservedObject var panel: DockPanel
   let profileID: UUID
   @Binding var items: [DockItem]
   let orientation: Orientation
   @ObservedObject var state: DockState
   @ObservedObject var itemDragCoordinator: DockItemDragCoordinator
-  @ObservedObject private var applicationMonitor = RunningAppMonitor.shared
-  let onItemActivation: @MainActor (DockItem, NSRect) -> Void
-  let onItemTransfer:
-    @MainActor (
-      DockItemDragSession,
-      DockItemTransferDestination,
-      DockItemTransferOperation
-    ) -> Bool
-  let onQuickLaunchDismiss: @MainActor () -> Void
-  let onAddItemsRequested: @MainActor () -> Void
-  let onAddSmartStackRequested: @MainActor (SmartStackSource) -> Void
-  let onFolderOptionsChanged:
-    @MainActor (
-      DockItem.ID,
-      FolderStackOptions
-    ) -> Void
-  let hasRecentFiles: @MainActor () -> Bool
-  let onClearRecentFilesRequested: @MainActor () -> Void
-  let onOpenDocumentWithApplication:
-    @MainActor (
-      DockItem,
-      URL
-    ) -> Void
-  let onOpenFilesWithApplication:
-    @MainActor (
-      DockItem,
-      [URL]
-    ) -> Bool
-  let onCanOpenFilesWithApplication:
-    @MainActor (
-      DockItem,
-      [URL]
-    ) -> Bool
-  let onChooseFilesForApplication: @MainActor (DockItem) -> Void
-  let onCanMoveFilesToTrash: @MainActor ([URL]) -> Bool
-  let onMoveFilesToTrash: @MainActor ([URL]) -> Bool
-  let onEmptyTrashRequested: @MainActor () -> Void
-  let onRenameItemRequested: @MainActor (DockItem) -> Void
-  let onChooseCustomIconRequested: @MainActor (DockItem) -> Void
-  let onRestoreOriginalIconRequested: @MainActor (DockItem) -> Void
-  let onApplicationHoverChanged:
-    @MainActor (
-      DockItem,
-      NSRect,
-      Bool
-    ) -> Void
-  let onShowApplicationWindows:
-    @MainActor (
-      DockItem,
-      NSRect
-    ) -> Void
-  let onEnableWindowThumbnails: @MainActor () -> Void
-  let isWindowPreviewAccessibilityTrusted: @MainActor () -> Bool
-  let isWindowPreviewScreenCaptureTrusted: @MainActor () -> Bool
-  let onDismissWindowPreview: @MainActor () -> Void
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @ObservedObject var applicationMonitor = RunningAppMonitor.shared
+  let actions: DockContentActions
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
 
-  private var iconSize: Double {
+  var iconSize: Double {
     state.iconSize
   }
 
-  @State private var isTargeted = false
-  @State private var dropPulse = false
-  @State private var displayedItems: [DockItem]?
-  @State private var hoveredItem: UUID?
-  @State private var dropTargetItem: UUID?
-  @State private var applicationFileDropTargetItem: UUID?
-  @State private var applicationFileDropPresentation: ApplicationFileDropPresentation?
-  @State private var applicationFileDropURLs: [URL]?
-  @State private var applicationFileDropPreflightID: UUID?
-  @State private var trailingTargeted = false
-  @State private var externalFileDropClaimState =
+  @State var isTargeted = false
+  @State var dropPulse = false
+  @State var displayedItems: [DockItem]?
+  @State var hoveredItem: UUID?
+  @State var dropTargetItem: UUID?
+  @State var applicationFileDropTargetItem: UUID?
+  @State var applicationFileDropPresentation: ApplicationFileDropPresentation?
+  @State var applicationFileDropURLs: [URL]?
+  @State var applicationFileDropPreflightID: UUID?
+  @State var trailingTargeted = false
+  @State var externalFileDropClaimState =
     DockExternalFileDropClaimState()
-  @State private var externalFileDropInteractionToken: UUID?
-  @State private var externalFileDropExpiryWorkItem: DispatchWorkItem?
-  @State private var quickLaunchQuery = ""
-  @State private var quickLaunchSelection = QuickLaunchSelection()
-  @State private var dynamicApplicationItems: [DockItem] = []
+  @State var externalFileDropInteractionToken: UUID?
+  @State var externalFileDropExpiryWorkItem: DispatchWorkItem?
+  @State var quickLaunchQuery = ""
+  @State var quickLaunchSelection = QuickLaunchSelection()
+  @State var dynamicApplicationItems: [DockItem] = []
+  @State var visibleScreenSize =
+    NSScreen.main?.visibleFrame.size ?? NSSize(width: 1280, height: 800)
 
-  private var currentItems: [DockItem] {
+  var currentItems: [DockItem] {
     displayedItems ?? items
   }
 
-  private var presentedItems: [DockItem] {
+  var presentedItems: [DockItem] {
     currentItems + dynamicApplicationItems
   }
 
-  private var resizableItemCount: Int {
+  var resizableItemCount: Int {
     DockResizeGestureMath.resizableItemCount(in: presentedItems)
   }
 
-  private var quickLaunchResults: [QuickLaunchSearchResult] {
+  var suspendHoverEffects: Bool {
+    panel.isUserResizing || itemDragCoordinator.activeSession != nil || isTargeted
+      || applicationFileDropTargetItem != nil || externalFileDropClaimState.isOperationInProgress
+  }
+
+  var quickLaunchResults: [QuickLaunchSearchResult] {
     QuickLaunchSearch.results(
       in: presentedItems,
       matching: quickLaunchQuery
     )
   }
 
-  private var quickLaunchResultsInDockOrder: [QuickLaunchSearchResult] {
+  var quickLaunchResultsInDockOrder: [QuickLaunchSearchResult] {
     quickLaunchResults.sorted { $0.dockIndex < $1.dockIndex }
   }
 
-  private var matchingItemIDs: Set<DockItem.ID> {
+  var matchingItemIDs: Set<DockItem.ID> {
     Set(quickLaunchResults.map(\.id))
   }
 
-  private var selectedQuickLaunchItemID: DockItem.ID? {
+  var selectedQuickLaunchItemID: DockItem.ID? {
     quickLaunchSelection.selectedItemID
   }
 
-  private var selectedQuickLaunchResult: QuickLaunchSearchResult? {
+  var selectedQuickLaunchResult: QuickLaunchSearchResult? {
     quickLaunchSelection.selectedResult(in: quickLaunchResults)
   }
 
-  private var surfaceCornerRadius: CGFloat {
+  var surfaceCornerRadius: CGFloat {
     CGFloat(state.cornerRadius)
   }
 
-  private var configuredMagnificationHeadroom: CGFloat {
+  var configuredMagnificationHeadroom: CGFloat {
     guard state.magnificationEnabled else { return 10 }
     return max(10, iconSize * (state.magnification - 1 + 0.04))
   }
 
-  private var magnificationHeadroom: CGFloat {
+  var magnificationHeadroom: CGFloat {
     state.isQuickLaunchPresented
       ? 10
       : configuredMagnificationHeadroom
   }
 
-  private var chromeColor: Color {
+  var chromeColor: Color {
     switch state.appearance {
     case .glass:
       return .primary
@@ -152,19 +106,56 @@ struct DockContentView: View {
 
   var body: some View {
     dockLayout
+      .transaction { transaction in
+        if suspendHoverEffects { transaction.disablesAnimations = true }
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: NSWindow.didChangeScreenNotification, object: panel)
+      ) { _ in
+        visibleScreenSize = (panel.screen ?? NSScreen.main)?.visibleFrame.size ?? visibleScreenSize
+      }
+      .onChange(of: visibleScreenSize) { _ in
+        DispatchQueue.main.async {
+          panel.resizeToFitContent()
+          panel.clampToVisibleFrame()
+        }
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: NSApplication.didChangeScreenParametersNotification)
+      ) { _ in
+        visibleScreenSize = (panel.screen ?? NSScreen.main)?.visibleFrame.size ?? visibleScreenSize
+      }
       .contentShape(Rectangle())
       .onHover { hovering in
         if !hovering { hoveredItem = nil }
       }
-      .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
-        guard !state.isQuickLaunchPresented else { return false }
-        return handleFileDrop(providers)
+      .onDrop(
+        of: [.fileURL, Self.dockItemType],
+        delegate: DockShelfDropDelegate(
+          isEnabled: !state.isQuickLaunchPresented,
+          isTargeted: $isTargeted,
+          itemDelegate: itemDropDelegate(destination: .trailing, isTargeted: $isTargeted),
+          onFileDrop: handleFileDrop
+        )
+      )
+      .onChange(of: suspendHoverEffects) { suspended in
+        if suspended {
+          hoveredItem = nil
+          TooltipManager.shared.hide()
+          actions.onDismissWindowPreview()
+        } else {
+          refreshDynamicApplications()
+        }
       }
+      .onChange(of: state.iconSize) { _ in hoveredItem = nil }
       .onChange(of: isTargeted) { targeted in
         updateDropPulse(targeted)
         updateExternalFileDropTargeting(targeted)
       }
       .onAppear {
+        visibleScreenSize = (panel.screen ?? NSScreen.main)?.visibleFrame.size ?? visibleScreenSize
         displayedItems = items
         refreshDynamicApplications(pinnedItems: items)
         if state.isQuickLaunchPresented {
@@ -213,23 +204,23 @@ struct DockContentView: View {
         updateQuickLaunchSelectionFromHover(itemID)
       }
       .onDisappear {
-        onDismissWindowPreview()
+        actions.onDismissWindowPreview()
         tearDownExternalFileDropInteraction()
       }
       .accessibilityElement(children: .contain)
       .accessibilityLabel("\(state.name) dock")
       .contextMenu {
         Button("Add Files or Folders…") {
-          onAddItemsRequested()
+          actions.onAddItemsRequested()
         }
         Menu("Add Stack") {
           Button("Recent Files") {
-            onAddSmartStackRequested(.recentFiles)
+            actions.onAddSmartStackRequested(.recentFiles)
           }
           .disabled(!canAddSmartStack(.recentFiles))
 
           Button("Downloads") {
-            onAddSmartStackRequested(.downloads)
+            actions.onAddSmartStackRequested(.downloads)
           }
           .disabled(!canAddSmartStack(.downloads))
         }
@@ -243,26 +234,26 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  private var dockLayout: some View {
+  var dockLayout: some View {
     if state.isQuickLaunchPresented {
       quickLaunchDockLayout
     } else if orientation == .horizontal {
       HStack(spacing: state.itemSpacing) {
         dockMoveHandle
-        content
+        shelfItems
       }
       .padding(.horizontal, 8)
-      .padding(.vertical, 9)
+      .padding(.vertical, 7)
       .background(dockSurface)
       .overlay(dropZoneHighlight)
       .overlay(alignment: .trailing) {
-        if resizableItemCount > 0 {
+        if resizableItemCount > 0 && !panel.isPositionLocked {
           DockResizeHandleRepresentable(
             panel: panel,
             orientation: orientation,
             resizableItemCount: resizableItemCount
           )
-          .frame(width: 18)
+          .frame(width: DockShelfLayout.resizeHandleThickness)
           .help("Drag to resize this dock")
           .accessibilityElement(children: .ignore)
           .accessibilityLabel("Resize \(state.name) dock")
@@ -278,20 +269,20 @@ struct DockContentView: View {
     } else {
       VStack(spacing: state.itemSpacing) {
         dockMoveHandle
-        content
+        shelfItems
       }
-      .padding(.horizontal, 9)
+      .padding(.horizontal, 7)
       .padding(.vertical, 8)
       .background(dockSurface)
       .overlay(dropZoneHighlight)
       .overlay(alignment: .bottom) {
-        if resizableItemCount > 0 {
+        if resizableItemCount > 0 && !panel.isPositionLocked {
           DockResizeHandleRepresentable(
             panel: panel,
             orientation: orientation,
             resizableItemCount: resizableItemCount
           )
-          .frame(height: 18)
+          .frame(height: DockShelfLayout.resizeHandleThickness)
           .help("Drag to resize this dock")
           .accessibilityElement(children: .ignore)
           .accessibilityLabel("Resize \(state.name) dock")
@@ -307,8 +298,21 @@ struct DockContentView: View {
     }
   }
 
+  var shelfItems: some View {
+    let available =
+      (orientation == .horizontal ? visibleScreenSize.width : visibleScreenSize.height) - 80
+    let layout = DockShelfLayout(
+      items: currentItems, dynamicItems: dynamicApplicationItems,
+      iconSize: iconSize, spacing: state.itemSpacing, orientation: orientation,
+      availableLength: available)
+    return DockShelfScrollView(
+      orientation: orientation, viewportLength: layout.viewportLength,
+      iconSize: iconSize, spacing: state.itemSpacing, headroom: magnificationHeadroom
+    ) { content }
+  }
+
   @ViewBuilder
-  private var dockMoveHandle: some View {
+  var dockMoveHandle: some View {
     if orientation == .horizontal {
       DockDragHandleRepresentable(
         panel: panel,
@@ -337,201 +341,47 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  private var quickLaunchDockLayout: some View {
-    if orientation == .horizontal {
-      if panel.dockedEdgeForLayout == .top {
-        VStack(alignment: .leading, spacing: 7) {
-          quickLaunchItemsSurface
-          quickLaunchSearchPanel
-        }
-        .padding(.top, configuredMagnificationHeadroom)
-        .padding(.bottom, 10)
-      } else {
-        VStack(alignment: .leading, spacing: 7) {
-          quickLaunchSearchPanel
-          quickLaunchItemsSurface
-        }
-        .padding(.top, 10)
-      }
-    } else if panel.dockedEdgeForLayout == .right {
-      HStack(alignment: .top, spacing: 7) {
-        quickLaunchSearchPanel
-        quickLaunchItemsSurface
-      }
-      .padding(
-        .horizontal,
-        configuredMagnificationHeadroom * 0.52
-      )
-    } else {
-      HStack(alignment: .top, spacing: 7) {
-        quickLaunchItemsSurface
-        quickLaunchSearchPanel
-      }
-      .padding(
-        .horizontal,
-        configuredMagnificationHeadroom * 0.52
-      )
-    }
-  }
-
-  private var quickLaunchSearchPanel: some View {
-    quickLaunchSearchBar
-      .padding(6)
-      .background(dockSurface)
-  }
-
-  @ViewBuilder
-  private var quickLaunchItemsSurface: some View {
-    if orientation == .horizontal {
-      quickLaunchItems
-        .padding(.horizontal, 8)
-        .padding(.vertical, 9)
-        .background(dockSurface)
-    } else {
-      quickLaunchItems
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
-        .background(dockSurface)
-    }
-  }
-
-  private var quickLaunchItems: some View {
-    ZStack {
-      if orientation == .horizontal {
-        HStack(spacing: state.itemSpacing) { content }
-      } else {
-        VStack(spacing: state.itemSpacing) { content }
-      }
-
-      if quickLaunchResults.isEmpty, !presentedItems.isEmpty {
-        Text(
-          quickLaunchQuery.isEmpty
-            ? "No launchable items"
-            : "No matching items"
-        )
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(chromeColor.opacity(0.76))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-          Capsule()
-            .fill(chromeColor.opacity(0.10))
-        )
-        .accessibilityHidden(true)
-      }
-    }
-  }
-
-  private var quickLaunchSearchBar: some View {
-    VStack(spacing: 3) {
-      HStack(spacing: 7) {
-        QuickLaunchSearchField(
-          text: $quickLaunchQuery,
-          focusGeneration: state.quickLaunchFocusGeneration,
-          placeholder: "Search this dock",
-          accessibilityLabel: "Search \(state.name)",
-          accessibilityHelp:
-            "Type to filter. Use arrow keys to choose, Return to open, and Escape to close.",
-          accessibilityStatus: quickLaunchAccessibilityValue,
-          onCommand: handleQuickLaunchCommand
-        )
-        .frame(height: 22)
-
-        Text("\(quickLaunchResults.count)")
-          .font(
-            .system(
-              size: 10,
-              weight: .semibold,
-              design: .rounded
-            )
-          )
-          .foregroundStyle(chromeColor.opacity(0.55))
-          .lineLimit(1)
-      }
-
-      HStack(spacing: 6) {
-        Text(quickLaunchSelectionLabel)
-          .lineLimit(1)
-          .truncationMode(.middle)
-        Spacer(minLength: 6)
-        if selectedQuickLaunchResult != nil {
-          Text("\(quickLaunchSelectionPositionText)  ↩ Open")
-            .lineLimit(1)
-        }
-      }
-      .font(.system(size: 10, weight: .medium))
-      .foregroundStyle(chromeColor.opacity(0.58))
-      .accessibilityHidden(true)
-    }
-    .frame(
-      width: 228,
-      height: 43
-    )
-    .padding(.horizontal, 9)
-    .background(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(chromeColor.opacity(0.075))
-    )
-    .overlay {
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .stroke(chromeColor.opacity(0.13), lineWidth: 0.75)
-        .allowsHitTesting(false)
-    }
-  }
-
-  private var quickLaunchSelectionLabel: String {
-    if let selectedQuickLaunchResult {
-      return selectedQuickLaunchResult.displayLabel
-    }
-    return quickLaunchQuery.isEmpty
-      ? "No launchable items"
-      : "No matching items"
-  }
-
-  private var quickLaunchSelectionPositionText: String {
-    guard let selectedQuickLaunchResult,
-      let position = quickLaunchResultPosition(
-        for: selectedQuickLaunchResult.id
-      )
-    else {
-      return ""
-    }
-    return "\(position)/\(quickLaunchResults.count)"
-  }
-
-  @ViewBuilder
-  private var content: some View {
+  var content: some View {
     if presentedItems.isEmpty {
-      Label("Drop apps, files, or folders", systemImage: "plus.circle.fill")
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(chromeColor.opacity(0.65))
-        .padding(.horizontal, 13)
-        .padding(.vertical, 9)
-        .background {
-          RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(
-              Color.accentColor.opacity(
-                trailingTargeted ? 0.12 : 0
-              )
-            )
+      Group {
+        if orientation == .horizontal {
+          Label("Drop apps, files, or folders", systemImage: "plus.circle.fill")
+            .font(.system(size: 12, weight: .semibold))
+        } else {
+          Image(systemName: "plus.circle")
+            .font(.system(size: 20, weight: .light))
+            .frame(width: iconSize + 11, height: iconSize + 11)
+            .accessibilityLabel("Drop apps, files, or folders")
         }
-        .overlay {
-          RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .stroke(
-              Color.accentColor.opacity(
-                trailingTargeted ? 0.7 : 0
-              ),
-              lineWidth: 1
+      }
+      .foregroundStyle(chromeColor.opacity(0.65))
+      .padding(.horizontal, orientation == .horizontal ? 13 : 0)
+      .padding(.vertical, 9)
+      .background {
+        RoundedRectangle(cornerRadius: 9, style: .continuous)
+          .fill(
+            Color.accentColor.opacity(
+              trailingTargeted ? 0.12 : 0
             )
-        }
-        .contentShape(Rectangle())
-        .onDrop(
-          of: [Self.dockItemType],
-          delegate: itemDropDelegate(
-            destination: .trailing,
-            isTargeted: $trailingTargeted
           )
+      }
+      .overlay {
+        RoundedRectangle(cornerRadius: 9, style: .continuous)
+          .stroke(
+            Color.accentColor.opacity(
+              trailingTargeted ? 0.7 : 0
+            ),
+            lineWidth: 1
+          )
+      }
+      .contentShape(Rectangle())
+      .onDrop(
+        of: [Self.dockItemType],
+        delegate: itemDropDelegate(
+          destination: .trailing,
+          isTargeted: $trailingTargeted
         )
+      )
     } else {
       ForEach(Array(currentItems.enumerated()), id: \.element.id) { index, item in
         if item.isSeparator {
@@ -566,12 +416,19 @@ struct DockContentView: View {
       if !state.isQuickLaunchPresented {
         Color.clear
           .frame(
-            width: orientation == .horizontal ? 8 : iconSize + 6,
-            height: orientation == .horizontal ? iconSize + 6 : 8
+            width: orientation == .horizontal ? DockShelfLayout.appendTargetLength : iconSize + 6,
+            height: orientation == .horizontal ? iconSize + 6 : DockShelfLayout.appendTargetLength
           )
-          .padding(orientation == .horizontal ? .leading : .top, 4)
           .contentShape(Rectangle())
           .overlay {
+            if suspendHoverEffects && !panel.isUserResizing {
+              Image(systemName: "plus")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 25, height: 25)
+                .background(Color.accentColor.opacity(0.12), in: Circle())
+                .allowsHitTesting(false)
+            }
             trailingDropIndicator
               .allowsHitTesting(false)
           }
@@ -587,7 +444,7 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  private func separatorCell(_ item: DockItem) -> some View {
+  func separatorCell(_ item: DockItem) -> some View {
     let separator = DockSeparatorView(
       orientation: orientation,
       iconSize: iconSize,
@@ -625,7 +482,7 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  private func dockItemCell(
+  func dockItemCell(
     _ item: DockItem,
     at index: Int,
     isTransientApplication: Bool = false
@@ -635,7 +492,7 @@ struct DockContentView: View {
       iconSize: iconSize,
       scale: scale(for: index, in: presentedItems),
       onActivate: { screenRect in
-        onItemActivation(item, screenRect)
+        actions.onItemActivation(item, screenRect)
       },
       onRemove: { removeItem(item) },
       isTransientApplication: isTransientApplication,
@@ -646,40 +503,44 @@ struct DockContentView: View {
         commitItems(updated)
       },
       onFolderOptionsChanged: { options in
-        onFolderOptionsChanged(item.id, options)
+        actions.onFolderOptionsChanged(item.id, options)
       },
-      hasRecentFiles: hasRecentFiles,
-      onClearRecentFilesRequested: onClearRecentFilesRequested,
+      hasRecentFiles: actions.hasRecentFiles,
+      onClearRecentFilesRequested: actions.onClearRecentFilesRequested,
       onOpenDocumentWithApplication: { applicationURL in
-        onOpenDocumentWithApplication(item, applicationURL)
+        actions.onOpenDocumentWithApplication(item, applicationURL)
       },
       onChooseFilesForApplication: {
-        onChooseFilesForApplication(item)
+        actions.onChooseFilesForApplication(item)
       },
-      onEmptyTrashRequested: onEmptyTrashRequested,
-      onRenameRequested: { onRenameItemRequested(item) },
+      onEmptyTrashRequested: actions.onEmptyTrashRequested,
+      onRenameRequested: { actions.onRenameItemRequested(item) },
       onChooseCustomIconRequested: {
-        onChooseCustomIconRequested(item)
+        actions.onChooseCustomIconRequested(item)
       },
       onRestoreOriginalIconRequested: {
-        onRestoreOriginalIconRequested(item)
+        actions.onRestoreOriginalIconRequested(item)
       },
       onApplicationHoverChanged: { hovering, screenRect in
-        onApplicationHoverChanged(
+        actions.onApplicationHoverChanged(
           item,
           screenRect,
           hovering
         )
       },
       onShowApplicationWindows: { screenRect in
-        onShowApplicationWindows(item, screenRect)
+        actions.onShowApplicationWindows(item, screenRect)
       },
       onEnableWindowThumbnails:
-        onEnableWindowThumbnails,
+        actions.onEnableWindowThumbnails,
       isWindowPreviewAccessibilityTrusted:
-        isWindowPreviewAccessibilityTrusted,
+        actions.isWindowPreviewAccessibilityTrusted,
       isWindowPreviewScreenCaptureTrusted:
-        isWindowPreviewScreenCaptureTrusted,
+        actions.isWindowPreviewScreenCaptureTrusted,
+      isRunning: DockItemPresentation.resolve(item).bundleID.map {
+        applicationMonitor.runningBundleIDs.contains($0)
+      } ?? false,
+      isInteractionSuspended: suspendHoverEffects,
       hoveredItem: $hoveredItem,
       orientation: orientation,
       showRunningIndicator: state.showRunningIndicators,
@@ -758,9 +619,10 @@ struct DockContentView: View {
     }
   }
 
-  private func refreshDynamicApplications(
+  func refreshDynamicApplications(
     pinnedItems: [DockItem]? = nil
   ) {
+    guard !suspendHoverEffects else { return }
     let updated: [DockItem] =
       if state.showDynamicApplications {
         DynamicApplicationSectionPlanner.items(
@@ -783,7 +645,7 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  private func applicationFileDropTarget<Content: View>(
+  func applicationFileDropTarget<Content: View>(
     _ content: Content,
     for item: DockItem
   ) -> some View {
@@ -845,8 +707,8 @@ struct DockContentView: View {
     }
   }
 
-  private func scale(for index: Int, in items: [DockItem]) -> CGFloat {
-    guard !state.isQuickLaunchPresented,
+  func scale(for index: Int, in items: [DockItem]) -> CGFloat {
+    guard !suspendHoverEffects, !state.isQuickLaunchPresented,
       state.magnificationEnabled,
       let hoveredItem,
       let hoveredIndex = items.firstIndex(where: { $0.id == hoveredItem })
@@ -865,7 +727,7 @@ struct DockContentView: View {
     }
   }
 
-  private func opacity(for item: DockItem) -> Double {
+  func opacity(for item: DockItem) -> Double {
     if state.isQuickLaunchPresented {
       return matchingItemIDs.contains(item.id) ? 1 : 0.27
     }
@@ -876,7 +738,7 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  private func dockItemOverlay(for item: DockItem) -> some View {
+  func dockItemOverlay(for item: DockItem) -> some View {
     let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
     if applicationFileDropTargetItem == item.id,
       applicationFileDropPresentation != .pin
@@ -944,7 +806,7 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  private func dockItemDropIndicator(for item: DockItem) -> some View {
+  func dockItemDropIndicator(for item: DockItem) -> some View {
     if dropTargetItem == item.id {
       if item.kind == .trash {
         let shape = RoundedRectangle(
@@ -1007,7 +869,7 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  private var trailingDropIndicator: some View {
+  var trailingDropIndicator: some View {
     if trailingTargeted {
       if orientation == .horizontal {
         Capsule()
@@ -1027,7 +889,7 @@ struct DockContentView: View {
     }
   }
 
-  private func dropsAfter(_ targetItem: DockItem) -> Bool {
+  func dropsAfter(_ targetItem: DockItem) -> Bool {
     guard let session = itemDragCoordinator.activeSession,
       session.sourceDockID == panel.dockID,
       let sourceIndex = currentItems.firstIndex(where: {
@@ -1042,104 +904,7 @@ struct DockContentView: View {
     return sourceIndex < targetIndex
   }
 
-  private func quickLaunchResultPosition(
-    for itemID: DockItem.ID
-  ) -> Int? {
-    quickLaunchResultsInDockOrder.firstIndex {
-      $0.id == itemID
-    }.map { $0 + 1 }
-  }
-
-  private var quickLaunchAccessibilityValue: String {
-    let queryDescription =
-      quickLaunchQuery.isEmpty
-      ? "All dock items"
-      : "Query \(quickLaunchQuery)"
-    guard
-      let selectedResult = quickLaunchSelection.selectedResult(
-        in: quickLaunchResults
-      ), let position = quickLaunchResultPosition(for: selectedResult.id)
-    else {
-      return "\(queryDescription). No matches."
-    }
-    return
-      "\(queryDescription). \(selectedResult.displayLabel), selected, \(position) of \(quickLaunchResults.count)."
-  }
-
-  private func resetQuickLaunch() {
-    quickLaunchQuery = ""
-    hoveredItem = nil
-    var selection = QuickLaunchSelection()
-    selection.reconcile(
-      with: QuickLaunchSearch.results(
-        in: currentItems,
-        matching: ""
-      ))
-    quickLaunchSelection = selection
-  }
-
-  private func reconcileQuickLaunchSelection() {
-    guard state.isQuickLaunchPresented else { return }
-    var selection = quickLaunchSelection
-    selection.reconcile(with: quickLaunchResults)
-    quickLaunchSelection = selection
-  }
-
-  private func updateQuickLaunchSelectionFromHover(
-    _ itemID: DockItem.ID?
-  ) {
-    guard state.isQuickLaunchPresented,
-      let itemID,
-      matchingItemIDs.contains(itemID)
-    else {
-      return
-    }
-    quickLaunchSelection = QuickLaunchSelection(
-      selectedItemID: itemID
-    )
-  }
-
-  private func handleQuickLaunchCommand(
-    _ command: QuickLaunchSearchField.Command
-  ) {
-    guard state.isQuickLaunchPresented else { return }
-
-    switch command {
-    case .moveLeft, .moveUp, .previous:
-      moveQuickLaunchSelection(.previous)
-    case .moveRight, .moveDown, .next:
-      moveQuickLaunchSelection(.next)
-    case .activate:
-      activateQuickLaunchSelection()
-    case .dismiss:
-      onQuickLaunchDismiss()
-    }
-  }
-
-  private func moveQuickLaunchSelection(
-    _ direction: QuickLaunchNavigationDirection
-  ) {
-    var selection = quickLaunchSelection
-    selection.move(direction, in: quickLaunchResultsInDockOrder)
-    quickLaunchSelection = selection
-  }
-
-  private func activateQuickLaunchSelection() {
-    guard
-      let result = quickLaunchSelection.selectedResult(
-        in: quickLaunchResults
-      )
-    else {
-      NSSound.beep()
-      return
-    }
-    onItemActivation(
-      result.item,
-      .zero
-    )
-  }
-
-  private var dropZoneHighlight: some View {
+  var dropZoneHighlight: some View {
     RoundedRectangle(cornerRadius: surfaceCornerRadius)
       .stroke(
         showsDockWideFileDropHighlight
@@ -1156,7 +921,7 @@ struct DockContentView: View {
       .allowsHitTesting(false)
   }
 
-  private var showsDockWideFileDropHighlight: Bool {
+  var showsDockWideFileDropHighlight: Bool {
     guard !externalFileDropClaimState.isOperationInProgress
     else {
       return false
@@ -1167,570 +932,12 @@ struct DockContentView: View {
     return isTargeted
   }
 
-  private var dockSurface: some View {
-    let shape = RoundedRectangle(cornerRadius: surfaceCornerRadius, style: .continuous)
-    return ZStack {
-      glassMaterial(for: shape)
-        .opacity(state.appearance == .glass ? state.surfaceOpacity : 0)
-
-      shape
-        .fill(Color(red: 0.96, green: 0.96, blue: 0.97).opacity(0.94))
-        .opacity(state.appearance == .light ? state.surfaceOpacity : 0)
-
-      shape
-        .fill(Color(red: 0.075, green: 0.078, blue: 0.09).opacity(0.92))
-        .opacity(state.appearance == .dark ? state.surfaceOpacity : 0)
-
-      shape.fill(
-        LinearGradient(
-          colors: [.white.opacity(0.18), .white.opacity(0.045), .black.opacity(0.035)],
-          startPoint: .top,
-          endPoint: .bottom
-        )
-      )
-      .opacity(state.appearance == .glass ? state.surfaceOpacity : 0)
-    }
-    .overlay {
-      shape.strokeBorder(
-        LinearGradient(
-          colors: surfaceBorderColors,
-          startPoint: .top,
-          endPoint: .bottom
-        ),
-        lineWidth: 0.75
-      )
-      .opacity(state.surfaceOpacity)
-    }
-    .shadow(
-      color: .black.opacity(
-        (state.appearance == .dark ? 0.32 : 0.22) * state.shadowStrength
-      ),
-      radius: 16,
-      x: 0,
-      y: 8
-    )
-    .shadow(
-      color: .black.opacity(0.10 * state.shadowStrength),
-      radius: 2,
-      x: 0,
-      y: 1
-    )
+  func updateDropPulse(_ targeted: Bool) {
+    // A steady target is easier to aim at than an indefinitely pulsing shelf.
+    dropPulse = targeted
   }
 
-  @ViewBuilder
-  private func glassMaterial(for shape: RoundedRectangle) -> some View {
-    switch state.blurStyle {
-    case .light:
-      shape.fill(.ultraThinMaterial)
-    case .regular:
-      shape.fill(.regularMaterial)
-    case .strong:
-      shape.fill(.thickMaterial)
-    }
-  }
-
-  private var surfaceBorderColors: [Color] {
-    switch state.appearance {
-    case .glass:
-      return [.white.opacity(0.30), .white.opacity(0.10), .black.opacity(0.08)]
-    case .light:
-      return [.white.opacity(0.90), .white.opacity(0.42), .black.opacity(0.16)]
-    case .dark:
-      return [.white.opacity(0.25), .white.opacity(0.10), .black.opacity(0.28)]
-    }
-  }
-
-  private func updateDropPulse(_ targeted: Bool) {
-    if targeted {
-      if reduceMotion {
-        dropPulse = true
-      } else {
-        dropPulse = false
-        withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) {
-          dropPulse = true
-        }
-      }
-    } else {
-      if reduceMotion {
-        dropPulse = false
-      } else {
-        withAnimation(.easeOut(duration: 0.12)) {
-          dropPulse = false
-        }
-      }
-    }
-  }
-
-  private func handleFileDrop(_ providers: [NSItemProvider]) -> Bool {
-    if externalFileDropClaimState.shouldSuppressParentPinDrop {
-      return true
-    }
-    guard !externalFileDropClaimState.isOperationInProgress else {
-      NSSound.beep()
-      return false
-    }
-
-    let relevant = providers.filter {
-      $0.hasItemConformingToTypeIdentifier(
-        UTType.fileURL.identifier
-      )
-    }
-    guard !relevant.isEmpty else { return false }
-
-    let operationID = beginExternalFileDropOperation()
-    loadFileDropProviders(relevant) { result in
-      guard
-        externalFileDropClaimState.activeOperationID
-          == operationID
-      else {
-        return
-      }
-      if result.failedInputIndices.isEmpty {
-        addDroppedItems(result.urls)
-      } else {
-        NSSound.beep()
-      }
-      finishExternalFileDropOperation(operationID)
-    }
-    return true
-  }
-
-  private func handleApplicationFileDrop(
-    _ providers: [NSItemProvider],
-    onto item: DockItem,
-    operationID: UUID
-  ) -> Bool {
-    let relevant = providers.filter {
-      $0.hasItemConformingToTypeIdentifier(
-        UTType.fileURL.identifier
-      )
-    }
-    guard !relevant.isEmpty else {
-      NSSound.beep()
-      finishExternalFileDropOperation(operationID)
-      return true
-    }
-
-    guard applicationFileDropPresentation != .rejected else {
-      NSSound.beep()
-      finishExternalFileDropOperation(operationID)
-      return true
-    }
-
-    if let applicationFileDropURLs {
-      performApplicationFileDrop(
-        applicationFileDropURLs,
-        onto: item
-      )
-      finishExternalFileDropOperation(operationID)
-      return true
-    }
-
-    loadFileDropProviders(relevant) { result in
-      guard
-        externalFileDropClaimState.activeOperationID
-          == operationID
-      else {
-        return
-      }
-      if result.failedInputIndices.isEmpty {
-        performApplicationFileDrop(
-          result.urls,
-          onto: item
-        )
-      } else {
-        NSSound.beep()
-      }
-      finishExternalFileDropOperation(operationID)
-    }
-    return true
-  }
-
-  private func performApplicationFileDrop(
-    _ urls: [URL],
-    onto item: DockItem
-  ) {
-    if item.kind == .trash {
-      guard onMoveFilesToTrash(urls) else {
-        NSSound.beep()
-        return
-      }
-      return
-    }
-    if urls.contains(where: shouldPinAsDockItem) {
-      addDroppedItems(urls)
-      return
-    }
-
-    guard onCanOpenFilesWithApplication(item, urls) else {
-      NSSound.beep()
-      return
-    }
-    _ = onOpenFilesWithApplication(item, urls)
-  }
-
-  private func shouldPinAsDockItem(_ url: URL) -> Bool {
-    url.pathExtension.caseInsensitiveCompare("app")
-      == .orderedSame
-      || DockItem.pinnedItem(at: url)?.kind == .application
-  }
-
-  private func loadFileDropProviders(
-    _ providers: [NSItemProvider],
-    completion:
-      @escaping @MainActor (
-        OrderedFileDropLoadResult
-      ) -> Void
-  ) {
-    let accumulator = OrderedFileDropAccumulator(
-      count: providers.count
-    )
-    for (index, provider) in providers.enumerated() {
-      provider.loadDataRepresentation(
-        forTypeIdentifier: UTType.fileURL.identifier
-      ) { data, _ in
-        let url = data.flatMap {
-          URL(dataRepresentation: $0, relativeTo: nil)
-        }
-        guard
-          let result = accumulator.store(
-            url,
-            at: index
-          )
-        else {
-          return
-        }
-        DispatchQueue.main.async {
-          completion(result)
-        }
-      }
-    }
-  }
-
-  private func addDroppedItems(_ urls: [URL]) {
-    let plan = DockItemPlanner.planAdding(
-      urls: urls,
-      to: displayedItems ?? items
-    )
-    guard plan.addedCount > 0 else { return }
-    commitItems(plan.items)
-  }
-
-  private func canTargetApplicationFileDrop(
-    _ item: DockItem
-  ) -> Bool {
-    !state.isQuickLaunchPresented
-      && ((item.kind == .application && item.fileURL != nil)
-        || item.kind == .trash)
-  }
-
-  private func beginApplicationFileDropPreflight(
-    _ providers: [NSItemProvider],
-    onto item: DockItem
-  ) {
-    onDismissWindowPreview()
-    guard !externalFileDropClaimState.isOperationInProgress
-    else {
-      return
-    }
-
-    let preflightID = UUID()
-    applicationFileDropTargetItem = item.id
-    applicationFileDropPresentation = .checking
-    applicationFileDropURLs = nil
-    applicationFileDropPreflightID = preflightID
-    externalFileDropClaimState.applicationTargetEntered(
-      itemID: item.id
-    )
-    TooltipManager.shared.hide()
-    beginExternalFileDropInteraction()
-
-    let relevant = providers.filter {
-      $0.hasItemConformingToTypeIdentifier(
-        UTType.fileURL.identifier
-      )
-    }
-    guard !relevant.isEmpty else {
-      setApplicationFileDropPresentation(
-        .rejected,
-        for: item,
-        itemCount: providers.count
-      )
-      return
-    }
-
-    loadFileDropProviders(relevant) { result in
-      guard applicationFileDropPreflightID == preflightID,
-        applicationFileDropTargetItem == item.id,
-        !externalFileDropClaimState.isOperationInProgress
-      else {
-        return
-      }
-
-      guard result.failedInputIndices.isEmpty,
-        !result.urls.isEmpty
-      else {
-        applicationFileDropURLs = nil
-        setApplicationFileDropPresentation(
-          .rejected,
-          for: item,
-          itemCount: relevant.count
-        )
-        return
-      }
-
-      applicationFileDropURLs = result.urls
-      if item.kind == .trash {
-        setApplicationFileDropPresentation(
-          onCanMoveFilesToTrash(result.urls)
-            ? .trash
-            : .rejected,
-          for: item,
-          itemCount: result.urls.count
-        )
-      } else if result.urls.contains(where: shouldPinAsDockItem) {
-        let plan = DockItemPlanner.planAdding(
-          urls: result.urls,
-          to: displayedItems ?? items
-        )
-        setApplicationFileDropPresentation(
-          plan.addedCount > 0 ? .pin : .rejected,
-          for: item,
-          itemCount: result.urls.count
-        )
-      } else {
-        setApplicationFileDropPresentation(
-          onCanOpenFilesWithApplication(item, result.urls)
-            ? .open
-            : .rejected,
-          for: item,
-          itemCount: result.urls.count
-        )
-      }
-    }
-  }
-
-  private func setApplicationFileDropPresentation(
-    _ presentation: ApplicationFileDropPresentation,
-    for item: DockItem,
-    itemCount: Int
-  ) {
-    applicationFileDropPresentation = presentation
-    guard presentation != .checking else { return }
-
-    let applicationName =
-      item.label
-      ?? item.fileURL.map {
-        FileManager.default.displayName(atPath: $0.path)
-      }
-      ?? "this application"
-    let count = max(1, itemCount)
-    let noun = count == 1 ? "item" : "items"
-    let announcement: String
-    switch presentation {
-    case .checking:
-      return
-    case .open:
-      announcement =
-        "\(applicationName) can open \(count) \(noun)."
-    case .pin:
-      announcement =
-        "Add \(count) \(noun) to \(state.name)."
-    case .rejected:
-      announcement =
-        "Drop unavailable for \(applicationName)."
-    case .trash:
-      announcement = "Move \(count) \(noun) to Trash."
-    }
-
-    NSAccessibility.post(
-      element: panel,
-      notification: .announcementRequested,
-      userInfo: [
-        .announcement: announcement,
-        .priority:
-          NSAccessibilityPriorityLevel.medium.rawValue,
-      ]
-    )
-  }
-
-  private func endApplicationFileDropPreflight(
-    itemID: DockItem.ID
-  ) {
-    externalFileDropClaimState.applicationTargetExited(
-      itemID: itemID
-    )
-    guard applicationFileDropTargetItem == itemID,
-      !externalFileDropClaimState.isOperationInProgress
-    else {
-      return
-    }
-
-    clearApplicationFileDropPresentation()
-    endExternalFileDropInteractionIfPossible()
-  }
-
-  private func clearApplicationFileDropPresentation() {
-    applicationFileDropTargetItem = nil
-    applicationFileDropPresentation = nil
-    applicationFileDropURLs = nil
-    applicationFileDropPreflightID = nil
-  }
-
-  private func claimApplicationFileDrop(
-    itemID: DockItem.ID
-  ) -> UUID {
-    applicationFileDropTargetItem = itemID
-    applicationFileDropPreflightID = nil
-    return beginExternalFileDropOperation(
-      claimingApplicationItemID: itemID
-    )
-  }
-
-  private func updateExternalFileDropTargeting(_ targeted: Bool) {
-    if targeted {
-      onDismissWindowPreview()
-      beginExternalFileDropInteraction()
-    } else {
-      endExternalFileDropInteractionIfPossible()
-    }
-  }
-
-  private func beginExternalFileDropOperation(
-    claimingApplicationItemID: DockItem.ID? = nil
-  ) -> UUID {
-    let operationID = UUID()
-    if let claimingApplicationItemID {
-      externalFileDropClaimState.claimApplicationDrop(
-        itemID: claimingApplicationItemID,
-        operationID: operationID
-      )
-      externalFileDropClaimState.applicationTargetExited(
-        itemID: claimingApplicationItemID
-      )
-      DispatchQueue.main.async {
-        _ =
-          externalFileDropClaimState
-          .releaseDispatchSuppression(for: operationID)
-        endExternalFileDropInteractionIfPossible()
-      }
-    } else {
-      externalFileDropClaimState.beginOperation(
-        operationID: operationID
-      )
-    }
-    beginExternalFileDropInteraction()
-    externalFileDropExpiryWorkItem?.cancel()
-    let work = DispatchWorkItem {
-      guard
-        externalFileDropClaimState.activeOperationID
-          == operationID
-      else {
-        return
-      }
-      NSSound.beep()
-      finishExternalFileDropOperation(operationID)
-    }
-    externalFileDropExpiryWorkItem = work
-    DispatchQueue.main.asyncAfter(
-      deadline: .now() + 30,
-      execute: work
-    )
-    return operationID
-  }
-
-  private func finishExternalFileDropOperation(
-    _ operationID: UUID
-  ) {
-    guard
-      externalFileDropClaimState.finishOperation(
-        operationID
-      )
-    else {
-      return
-    }
-    externalFileDropExpiryWorkItem?.cancel()
-    externalFileDropExpiryWorkItem = nil
-    clearApplicationFileDropPresentation()
-    endExternalFileDropInteractionIfPossible()
-  }
-
-  private func beginExternalFileDropInteraction() {
-    guard externalFileDropInteractionToken == nil else { return }
-    externalFileDropInteractionToken =
-      panel.beginTransientInteraction()
-  }
-
-  private func endExternalFileDropInteractionIfPossible() {
-    guard !isTargeted,
-      applicationFileDropTargetItem == nil,
-      !externalFileDropClaimState.isOperationInProgress,
-      !externalFileDropClaimState
-        .shouldSuppressParentPinDrop,
-      let token = externalFileDropInteractionToken
-    else {
-      return
-    }
-    externalFileDropInteractionToken = nil
-    panel.endTransientInteraction(token)
-  }
-
-  private func tearDownExternalFileDropInteraction() {
-    externalFileDropExpiryWorkItem?.cancel()
-    externalFileDropExpiryWorkItem = nil
-    externalFileDropClaimState.reset()
-    clearApplicationFileDropPresentation()
-    guard let token = externalFileDropInteractionToken else {
-      return
-    }
-    externalFileDropInteractionToken = nil
-    panel.endTransientInteraction(token)
-  }
-
-  private func dragProvider(for item: DockItem) -> NSItemProvider {
-    guard !state.isQuickLaunchPresented else {
-      return NSItemProvider()
-    }
-    onDismissWindowPreview()
-    TooltipManager.shared.hide()
-    return itemDragCoordinator.beginDrag(
-      profileID: profileID,
-      sourceDockID: panel.dockID,
-      itemID: item.id
-    )
-  }
-
-  private func itemDropDelegate(
-    destination: DockItemTransferDestination,
-    isTargeted: Binding<Bool>
-  ) -> DockItemDropDelegate {
-    DockItemDropDelegate(
-      profileID: profileID,
-      targetDockID: panel.dockID,
-      destination: destination,
-      coordinator: itemDragCoordinator,
-      isEnabled: !state.isQuickLaunchPresented,
-      isTargeted: isTargeted,
-      onTransfer: onItemTransfer
-    )
-  }
-
-  private func dropTargetBinding(
-    for itemID: DockItem.ID
-  ) -> Binding<Bool> {
-    Binding(
-      get: { dropTargetItem == itemID },
-      set: { targeted in
-        if targeted {
-          dropTargetItem = itemID
-        } else if dropTargetItem == itemID {
-          dropTargetItem = nil
-        }
-      }
-    )
-  }
-
-  private func removeItem(_ item: DockItem) {
+  func removeItem(_ item: DockItem) {
     var updatedItems = displayedItems ?? items
     updatedItems.removeAll(where: { $0.id == item.id })
     if reduceMotion {
@@ -1741,12 +948,12 @@ struct DockContentView: View {
     items = updatedItems
   }
 
-  private func commitItems(_ updatedItems: [DockItem]) {
+  func commitItems(_ updatedItems: [DockItem]) {
     displayedItems = updatedItems
     items = updatedItems
   }
 
-  private func canAddSmartStack(_ source: SmartStackSource) -> Bool {
+  func canAddSmartStack(_ source: SmartStackSource) -> Bool {
     DockItemPlanner.planAdding(
       smartStack: source,
       to: currentItems
@@ -1755,7 +962,7 @@ struct DockContentView: View {
 }
 
 @MainActor
-private struct DockItemDropDelegate: DropDelegate {
+struct DockItemDropDelegate: DropDelegate {
   let profileID: UUID
   let targetDockID: UUID
   let destination: DockItemTransferDestination
@@ -1807,26 +1014,26 @@ private struct DockItemDropDelegate: DropDelegate {
 
     let operation = transferOperation(for: expectedSession)
     isTargeted = false
+    guard coordinator.claimDrop(sessionID: expectedSession.id) else { return true }
     coordinator.loadSession(from: provider) { payload in
-      guard let payload,
-        payload == expectedSession,
-        coordinator.activeSession == expectedSession
-      else {
-        coordinator.cancel()
+      guard coordinator.activeSession == expectedSession else { return }
+      guard let payload, payload == expectedSession else {
+        coordinator.finish(sessionID: expectedSession.id)
         return
       }
       _ = onTransfer(payload, destination, operation)
+      coordinator.finish(sessionID: expectedSession.id)
     }
     return true
   }
 
-  private func canAccept(_ info: DropInfo) -> Bool {
+  func canAccept(_ info: DropInfo) -> Bool {
     isEnabled
       && info.hasItemsConforming(to: [UTType.freeDockItem])
       && coordinator.activeSession?.profileID == profileID
   }
 
-  private func transferOperation(
+  func transferOperation(
     for session: DockItemDragSession
   ) -> DockItemTransferOperation {
     guard session.sourceDockID != targetDockID else {
@@ -1836,7 +1043,7 @@ private struct DockItemDropDelegate: DropDelegate {
   }
 }
 
-private struct DockApplicationFileDropDelegate: DropDelegate {
+struct DockApplicationFileDropDelegate: DropDelegate {
   let isEnabled: Bool
   let isRejected: Bool
   let onEntered: @MainActor ([NSItemProvider]) -> Void
@@ -1880,13 +1087,13 @@ private struct DockApplicationFileDropDelegate: DropDelegate {
     return onPerform(providers, operationID)
   }
 
-  private func canAccept(_ info: DropInfo) -> Bool {
+  func canAccept(_ info: DropInfo) -> Bool {
     isEnabled
       && info.hasItemsConforming(to: [.fileURL])
   }
 }
 
-private enum ApplicationFileDropPresentation: Equatable {
+enum ApplicationFileDropPresentation: Equatable {
   case checking
   case open
   case pin
@@ -1894,16 +1101,16 @@ private enum ApplicationFileDropPresentation: Equatable {
   case rejected
 }
 
-private struct OrderedFileDropLoadResult: Sendable {
+struct OrderedFileDropLoadResult: Sendable {
   let urls: [URL]
   let failedInputIndices: [Int]
 }
 
-private final class OrderedFileDropAccumulator: @unchecked Sendable {
-  private let lock = NSLock()
-  private var results: [URL?]
-  private var completedIndices = Set<Int>()
-  private var remaining: Int
+final class OrderedFileDropAccumulator: @unchecked Sendable {
+  let lock = NSLock()
+  var results: [URL?]
+  var completedIndices = Set<Int>()
+  var remaining: Int
 
   init(count: Int) {
     results = Array(repeating: nil, count: count)

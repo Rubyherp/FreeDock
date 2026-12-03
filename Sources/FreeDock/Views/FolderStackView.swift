@@ -5,6 +5,7 @@ struct FolderStackView: View {
   let item: DockItem
   let presentation: DockItemPresentation
   let recentFiles: [RecentFileRecord]
+  let interaction: FolderStackInteraction
   let onOpenURL: (URL) -> Void
   let onOpenContainer: (() -> Void)?
   let onClearRecentFiles: (() -> Void)?
@@ -18,11 +19,15 @@ struct FolderStackView: View {
   @State private var errorMessage: String?
   @State private var isLoading = true
   @State private var reloadID = UUID()
+  @State private var navigationPath: [URL] = []
+  @State private var selectedURL: URL?
+  @State private var gridColumns = 1
 
   init(
     item: DockItem,
     presentation: DockItemPresentation,
     recentFiles: [RecentFileRecord],
+    interaction: FolderStackInteraction,
     onOpenURL: @escaping (URL) -> Void,
     onOpenContainer: (() -> Void)?,
     onClearRecentFiles: (() -> Void)?,
@@ -32,6 +37,7 @@ struct FolderStackView: View {
     self.item = item
     self.presentation = presentation
     self.recentFiles = recentFiles
+    self.interaction = interaction
     self.onOpenURL = onOpenURL
     self.onOpenContainer = onOpenContainer
     self.onClearRecentFiles = onClearRecentFiles
@@ -43,7 +49,7 @@ struct FolderStackView: View {
   private var loadKey: LoadKey {
     LoadKey(
       itemID: item.id,
-      path: item.path,
+      path: navigationPath.last?.path ?? item.path,
       source: item.smartStackSource,
       recentFiles: recentFiles,
       options: options,
@@ -56,6 +62,45 @@ struct FolderStackView: View {
       return options.presentation
     }
     return (snapshot?.totalCount ?? 0) <= 24 ? .grid : .list
+  }
+
+  private func selectionBackground(for entry: FolderStackEntry) -> some View {
+    RoundedRectangle(cornerRadius: 8)
+      .fill(selectedURL == entry.url ? Color.accentColor.opacity(0.18) : .clear)
+  }
+
+  private func activate(_ entry: FolderStackEntry) {
+    if entry.isFolder, !NSEvent.modifierFlags.contains(.option) {
+      navigationPath.append(entry.url)
+      selectedURL = nil
+    } else {
+      onOpenURL(entry.url)
+    }
+  }
+
+  private func handleKey(_ key: UInt16, _ modifiers: NSEvent.ModifierFlags) -> Bool {
+    if key == 123, modifiers.contains(.command), !navigationPath.isEmpty {
+      navigationPath.removeLast()
+      selectedURL = nil
+      return true
+    }
+    guard modifiers.intersection([.command, .control, .option]).isEmpty,
+      !isLoading,
+      let entries = snapshot?.entries, !entries.isEmpty
+    else { return false }
+    let index = entries.firstIndex { $0.url == selectedURL } ?? 0
+    if key == 36 || key == 76 {
+      activate(entries[index])
+      return true
+    }
+    if let destination = FolderStackKeyboardSelection.destination(
+      for: key, modifiers: modifiers, from: index, count: entries.count,
+      columns: resolvedPresentation == .grid ? gridColumns : 1
+    ) {
+      selectedURL = entries[destination].url
+      return true
+    }
+    return false
   }
 
   var body: some View {
@@ -84,9 +129,9 @@ struct FolderStackView: View {
           cornerRadius: layout.cornerRadius,
           style: .continuous
         )
-        .strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
+        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
       }
-      .shadow(color: .black.opacity(0.26), radius: 22, y: 10)
+      .shadow(color: .black.opacity(0.16), radius: 16, y: 6)
       .padding(layout.outerPadding)
       .frame(
         width: geometry.size.width,
@@ -101,10 +146,12 @@ struct FolderStackView: View {
       onOptionsChanged(updated)
     }
     .onAppear {
+      interaction.handleKey = handleKey
       if item.folderOptions != options {
         onOptionsChanged(options)
       }
     }
+    .onDisappear { interaction.handleKey = nil }
     .onExitCommand(perform: onClose)
     .accessibilityElement(children: .contain)
     .accessibilityLabel(
@@ -113,11 +160,22 @@ struct FolderStackView: View {
   }
 
   private var displayName: String {
-    presentation.displayName
+    navigationPath.last?.lastPathComponent ?? presentation.displayName
   }
 
   private func header(layout: LayoutMetrics) -> some View {
     HStack(spacing: layout.headerSpacing) {
+      if !navigationPath.isEmpty {
+        Button {
+          navigationPath.removeLast()
+          selectedURL = nil
+        } label: {
+          Image(systemName: "chevron.left")
+        }
+        .buttonStyle(.borderless)
+        .help("Back (Command–Left Arrow)")
+        .accessibilityLabel("Back to parent folder")
+      }
       if !layout.isVeryNarrow {
         Image(nsImage: presentation.icon)
           .resizable()
@@ -330,96 +388,123 @@ struct FolderStackView: View {
     entries: [FolderStackEntry],
     layout: LayoutMetrics
   ) -> some View {
-    ScrollView {
-      LazyVGrid(
-        columns: [
-          GridItem(
-            .adaptive(
-              minimum: layout.gridMinimumWidth,
-              maximum: layout.gridMaximumWidth
-            ),
-            spacing: layout.gridColumnSpacing
-          )
-        ],
-        spacing: layout.gridRowSpacing
-      ) {
-        ForEach(entries, id: \.url) { entry in
-          Button {
-            onOpenURL(entry.url)
-          } label: {
-            VStack(spacing: 6) {
-              FolderStackFileIcon(
-                url: entry.url,
-                size: layout.gridIconSize
-              )
-              Text(entry.name)
-                .font(.system(size: 11))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .frame(maxWidth: layout.gridLabelWidth)
-            }
-            .frame(
-              maxWidth: .infinity,
-              minHeight: layout.gridItemHeight
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVGrid(
+          columns: [
+            GridItem(
+              .adaptive(
+                minimum: layout.gridMinimumWidth,
+                maximum: layout.gridMaximumWidth
+              ),
+              spacing: layout.gridColumnSpacing
             )
-            .contentShape(Rectangle())
+          ],
+          spacing: layout.gridRowSpacing
+        ) {
+          ForEach(entries, id: \.url) { entry in
+            Button {
+              activate(entry)
+            } label: {
+              VStack(spacing: 6) {
+                FolderStackFileIcon(
+                  url: entry.url,
+                  size: layout.gridIconSize
+                )
+                Text(entry.name)
+                  .font(.system(size: 11))
+                  .foregroundStyle(.primary)
+                  .multilineTextAlignment(.center)
+                  .lineLimit(2)
+                  .truncationMode(.middle)
+                  .frame(maxWidth: layout.gridLabelWidth)
+              }
+              .frame(
+                maxWidth: .infinity,
+                minHeight: layout.gridItemHeight
+              )
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(FolderStackItemButtonStyle())
+            .id(entry.url)
+            .background(selectionBackground(for: entry))
+            .onHover { if $0 { selectedURL = entry.url } }
+            .help(entry.name)
+            .accessibilityLabel(entry.name)
+            .accessibilityValue(entry.kindDescription)
+            .accessibilityHint(
+              entry.isFolder
+                ? "Opens this folder. Option-click to open in Finder."
+                : "Opens this item."
+            )
           }
-          .buttonStyle(FolderStackItemButtonStyle())
-          .help(entry.name)
-          .accessibilityLabel(entry.name)
-          .accessibilityValue(entry.kindDescription)
-          .accessibilityHint(
-            entry.isFolder
-              ? "Opens this folder in Finder."
-              : "Opens this item."
-          )
         }
+        .padding(layout.contentPadding)
       }
-      .padding(layout.contentPadding)
+      .onAppear { updateGridColumns(layout) }
+      .onChange(of: layout.availableWidth) { _ in updateGridColumns(layout) }
+      .onChange(of: selectedURL) { url in
+        if let url { proxy.scrollTo(url) }
+      }
     }
+  }
+
+  private func updateGridColumns(_ layout: LayoutMetrics) {
+    let width = layout.availableWidth - 2 * layout.outerPadding - 2 * layout.contentPadding
+    gridColumns = max(
+      1,
+      Int(
+        (width + layout.gridColumnSpacing)
+          / (layout.gridMinimumWidth + layout.gridColumnSpacing)))
   }
 
   private func list(
     entries: [FolderStackEntry],
     layout: LayoutMetrics
   ) -> some View {
-    ScrollView {
-      LazyVStack(spacing: 3) {
-        ForEach(entries, id: \.url) { entry in
-          Button {
-            onOpenURL(entry.url)
-          } label: {
-            HStack(spacing: 11) {
-              FolderStackFileIcon(url: entry.url, size: 30)
-              VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name)
-                  .foregroundStyle(.primary)
-                  .lineLimit(1)
-                  .truncationMode(.middle)
-                Text(entry.kindDescription)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-                  .lineLimit(1)
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVStack(spacing: 3) {
+          ForEach(entries, id: \.url) { entry in
+            Button {
+              activate(entry)
+            } label: {
+              HStack(spacing: 11) {
+                FolderStackFileIcon(url: entry.url, size: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(entry.name)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                  Text(entry.kindDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                }
+                Spacer()
+                if entry.isFolder {
+                  Image(systemName: "arrow.up.forward.app")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                }
               }
-              Spacer()
-              if entry.isFolder {
-                Image(systemName: "arrow.up.forward.app")
-                  .font(.caption)
-                  .foregroundStyle(.tertiary)
-              }
+              .padding(.horizontal, 10)
+              .padding(.vertical, 7)
+              .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
+            .buttonStyle(FolderStackItemButtonStyle())
+            .id(entry.url)
+            .background(selectionBackground(for: entry))
+            .onHover { if $0 { selectedURL = entry.url } }
+            .accessibilityLabel(entry.name)
+            .accessibilityValue(entry.kindDescription)
           }
-          .buttonStyle(FolderStackItemButtonStyle())
-          .accessibilityLabel(entry.name)
-          .accessibilityValue(entry.kindDescription)
         }
+        .padding(layout.listPadding)
       }
-      .padding(layout.listPadding)
+      .onChange(of: selectedURL) { url in
+        if let url { proxy.scrollTo(url) }
+      }
     }
   }
 
@@ -445,7 +530,9 @@ struct FolderStackView: View {
       Spacer()
 
       if let onOpenContainer {
-        Button(action: onOpenContainer) {
+        Button {
+          if let folder = navigationPath.last { onOpenURL(folder) } else { onOpenContainer() }
+        } label: {
           if layout.isVeryNarrow {
             Image(systemName: "folder")
           } else {
@@ -535,6 +622,9 @@ struct FolderStackView: View {
     errorMessage = nil
 
     var configuredItem = item
+    if let folder = navigationPath.last {
+      configuredItem = DockItem.pinnedItem(at: folder) ?? item
+    }
     configuredItem.folderOptions = options
     let loadItem = configuredItem
     let recentFiles = recentFiles
@@ -558,6 +648,9 @@ struct FolderStackView: View {
     switch outcome {
     case .loaded(let snapshot):
       self.snapshot = snapshot
+      if !snapshot.entries.contains(where: { $0.url == selectedURL }) {
+        selectedURL = snapshot.entries.first?.url
+      }
       errorMessage = nil
     case .failed(let message):
       snapshot = nil
@@ -602,11 +695,13 @@ struct FolderStackView: View {
   }
 
   private struct LayoutMetrics {
+    let availableWidth: CGFloat
     let isNarrow: Bool
     let isVeryNarrow: Bool
     let isShort: Bool
 
     init(availableSize: CGSize) {
+      availableWidth = availableSize.width
       isNarrow = availableSize.width < 400
       isVeryNarrow = availableSize.width < 280
       isShort = availableSize.height < 340
@@ -693,13 +788,9 @@ private struct FolderStackFileIcon: View {
       .resizable()
       .interpolation(.high)
       .frame(width: size, height: size)
-      .onAppear {
-        guard icon == nil else { return }
-        let workspaceIcon = NSWorkspace.shared.icon(forFile: url.path)
-        let resolved =
-          (workspaceIcon.copy() as? NSImage)
-          ?? workspaceIcon
-        resolved.size = NSSize(width: size, height: size)
+      .task(id: url) {
+        let resolved = await FolderIconLoader.shared.load(url)
+        guard !Task.isCancelled else { return }
         icon = resolved
       }
       .accessibilityHidden(true)
