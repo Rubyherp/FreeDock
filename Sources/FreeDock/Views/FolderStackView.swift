@@ -791,7 +791,7 @@ private struct FolderStackFileIcon: View {
       .task(id: url) {
         let resolved = await FolderIconLoader.shared.load(url)
         guard !Task.isCancelled else { return }
-        icon = resolved
+        icon = resolved.image
       }
       .accessibilityHidden(true)
   }
