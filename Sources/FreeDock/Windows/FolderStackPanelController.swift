@@ -19,6 +19,7 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
   private var localEventMonitor: Any?
   private var globalEventMonitor: Any?
   private var isClosed = false
+  private let interaction = FolderStackInteraction()
 
   init(
     dockID: UUID,
@@ -155,6 +156,7 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
       item: item,
       presentation: DockItemPresentation.resolve(item),
       recentFiles: recentFiles,
+      interaction: interaction,
       onOpenURL: { [weak self] url in
         self?.requestOpen(url)
       },
@@ -231,6 +233,11 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
 
       if event.type == .keyDown, event.keyCode == 53 {
         self.close()
+        return nil
+      }
+      if event.type == .keyDown, event.window === self.panel,
+        self.interaction.handleKey?(event.keyCode, event.modifierFlags) == true
+      {
         return nil
       }
       guard

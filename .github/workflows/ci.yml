@@ -13,6 +13,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
@@ -22,3 +24,21 @@ jobs:
 
       - name: Test
         run: swift test
+
+      - name: Package release app
+        run: ./scripts/build.sh --release
+
+      - name: Validate app bundle
+        run: |
+          plutil -lint build/FreeDock.app/Contents/Info.plist
+          codesign --verify --deep --strict build/FreeDock.app
+
+      - name: Check whitespace
+        run: git show --format= --check HEAD
+
+      - name: Lint changed Swift files
+        run: |
+          git diff --name-only --diff-filter=ACM HEAD^ HEAD -- '*.swift' |
+          while IFS= read -r swift_file; do
+            swift format lint --strict "$swift_file" || exit 1
+          done

@@ -90,7 +90,9 @@ It is written in SwiftUI and AppKit, stores its configuration locally, and does 
 
 - Pin applications, documents, folders, separators, smart stacks, and Trash.
 - Reorder items within a dock or drag them between docks; hold Option to copy.
-- Browse live folder stacks in grid or list layouts.
+- Browse live folder stacks in grid or list layouts, drill into subfolders, and use the back button or `⌘←` to return. Option-click a folder to open it in Finder.
+- Navigate folder stacks with the arrow keys or Tab, then press Return to open the selection or Escape to close.
+- Scroll overflowing docks to reach every item on smaller displays.
 - Add dynamic Recent Files and Downloads stacks.
 - Drop Finder files onto compatible applications or Trash.
 
@@ -154,7 +156,7 @@ This does not affect the source code or MIT license, but it is less convenient t
 3. Drag applications, files, or folders from Finder into the dock.
 4. Right-click dock items for additional actions and customization.
 5. Open **Preferences** to configure profiles, displays, appearance, shortcuts, automation, backups, and permissions.
-6. Use **Lock Dock Positions** after arranging your workspace.
+6. Use **Lock Dock Positions** after arranging your workspace. The lock prevents moving and resizing, and stays enabled across restarts.
 
 The welcome guide appears on a fresh install and can be reopened from the FreeDock menu.
 

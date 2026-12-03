@@ -99,9 +99,9 @@ struct WindowPreviewView: View {
         cornerRadius: 14,
         style: .continuous
       )
-      .strokeBorder(.white.opacity(0.22), lineWidth: 0.75)
+      .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
     }
-    .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+    .shadow(color: .black.opacity(0.16), radius: 16, y: 6)
     .contentShape(Rectangle())
     .onHover(perform: onHoverChanged)
     .accessibilityElement(children: .contain)

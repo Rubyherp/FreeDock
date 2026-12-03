@@ -24,12 +24,46 @@ func dockPanelScopesKeyFocusToQuickLaunch() {
   #expect(!panel.canBecomeKey)
 
   panel.setPositionLocked(false)
+  #expect(!panel.isPositionLocked)
+  #expect(!panel.isMovableByWindowBackground)
+
+  panel.setPositionLocked(true)
+  #expect(panel.isPositionLocked)
   #expect(!panel.isMovableByWindowBackground)
 
   panel.setContentView(EmptyView())
   #expect(panel.contentView?.mouseDownCanMoveWindow == false)
   #expect(panel.contentView?.subviews.first?.mouseDownCanMoveWindow == false)
   #expect(panel.contentView?.subviews.first?.acceptsFirstMouse(for: nil) == true)
+}
+
+@MainActor
+@Test("Position lock disables move and resize handles")
+func dockPositionLockDisablesHandles() {
+  _ = NSApplication.shared
+  let panel = DockPanel(
+    dockID: UUID(),
+    contentRect: NSRect(x: 0, y: 0, width: 240, height: 80)
+  )
+  defer { panel.tearDown() }
+
+  let dragHandle = DockDragHandleView(
+    frame: NSRect(x: 0, y: 0, width: 20, height: 60)
+  )
+  dragHandle.dockPanel = panel
+  let resizeHandle = DockResizeHandleView(
+    frame: NSRect(x: 0, y: 0, width: 20, height: 60)
+  )
+  resizeHandle.dockPanel = panel
+  let point = NSPoint(x: 10, y: 30)
+
+  panel.setPositionLocked(false)
+  #expect(dragHandle.hitTest(point) === dragHandle)
+  #expect(resizeHandle.hitTest(point) === resizeHandle)
+
+  panel.setPositionLocked(true)
+  #expect(dragHandle.hitTest(point) == nil)
+  #expect(resizeHandle.hitTest(point) == nil)
 }
 
 @MainActor

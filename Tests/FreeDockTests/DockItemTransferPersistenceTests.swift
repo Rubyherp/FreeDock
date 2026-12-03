@@ -4,6 +4,7 @@ import Testing
 @testable import FreeDock
 
 @Suite("Dock item transfer persistence")
+@MainActor
 struct DockItemTransferPersistenceTests {
   @Test("Cross-dock move persists in the active profile only")
   func movePersistsInActiveProfile() throws {

@@ -3,6 +3,26 @@ import Testing
 
 @testable import FreeDock
 
+@MainActor
+@Test("Immediate background saves preserve import ordering and backups")
+func backgroundSaveOrdering() async throws {
+  let directory = FileManager.default.temporaryDirectory
+    .appendingPathComponent("fd-save-order-\(UUID().uuidString)")
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let path = directory.appendingPathComponent("freedock.json")
+  let manager = ConfigManager(configPath: path)
+  manager.config = AppConfig(docks: [DockConfig(name: "Before import")])
+  manager.saveNow()
+  manager.config = AppConfig(docks: [DockConfig(name: "Imported")])
+  manager.saveNow()
+  await manager.waitForPendingSave()
+  #expect(ConfigManager.load(from: path).docks.first?.name == "Imported")
+  #expect(
+    ConfigManager.load(from: path.appendingPathExtension("bak")).docks.first?.name
+      == "Before import")
+}
+
+@MainActor
 @Test("ConfigManager saves and reloads config")
 func saveAndLoad() throws {
   let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -23,6 +43,7 @@ func saveAndLoad() throws {
   #expect(loader.config.docks[0].name == "Saved")
 }
 
+@MainActor
 @Test("Backup file is created on save")
 func backupCreated() throws {
   let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -44,6 +65,7 @@ func backupCreated() throws {
   #expect(backup.docks[0].name == "v1")
 }
 
+@MainActor
 @Test("Load returns empty config for missing file")
 func missingFile() {
   let path = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -53,6 +75,7 @@ func missingFile() {
   #expect(mgr.config.docks.isEmpty)
 }
 
+@MainActor
 @Test("ConfigManager keeps three rotating backup generations")
 func rotatingBackups() throws {
   let tempDir = FileManager.default.temporaryDirectory
@@ -79,6 +102,7 @@ func rotatingBackups() throws {
   #expect(names == ["v3", "v2", "v1"])
 }
 
+@MainActor
 @Test("ConfigManager recovers from the newest valid backup")
 func recoversFromBackup() throws {
   let tempDir = FileManager.default.temporaryDirectory
@@ -103,6 +127,7 @@ func recoversFromBackup() throws {
   #expect(recovered.config.docks[0].name == "Working")
 }
 
+@MainActor
 @Test("ConfigManager skips corrupt backup generations")
 func skipsCorruptBackups() throws {
   let tempDir = FileManager.default.temporaryDirectory
@@ -129,6 +154,7 @@ func skipsCorruptBackups() throws {
   #expect(recovered.config.docks[0].name == "v1")
 }
 
+@MainActor
 @Test("Saving after corruption preserves the valid backup")
 func corruptPrimaryIsNotRotated() throws {
   let tempDir = FileManager.default.temporaryDirectory
@@ -158,8 +184,9 @@ func corruptPrimaryIsNotRotated() throws {
   #expect(ConfigManager.load(from: path).docks[0].name == "Safe")
 }
 
+@MainActor
 @Test("Manual restore persists the latest working backup")
-func manualRestore() throws {
+func manualRestore() async throws {
   let tempDir = FileManager.default.temporaryDirectory
     .appendingPathComponent("fd-test-\(UUID().uuidString)")
   try FileManager.default.createDirectory(
@@ -175,11 +202,12 @@ func manualRestore() throws {
   manager.config = AppConfig(docks: [DockConfig(name: "Current")])
   manager.saveImmediately()
 
-  #expect(manager.restoreLatestBackup())
+  #expect(await manager.restoreLatestBackup())
   #expect(manager.config.docks[0].name == "Previous")
   #expect(ConfigManager.load(from: path).docks[0].name == "Previous")
 }
 
+@MainActor
 @Test("ConfigManager creates a missing configuration directory")
 func createsMissingDirectory() {
   let tempDir = FileManager.default.temporaryDirectory

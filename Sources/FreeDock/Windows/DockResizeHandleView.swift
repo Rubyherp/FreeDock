@@ -182,8 +182,13 @@ class DockResizeHandleView: NSView {
     true
   }
 
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    guard !(dockPanel?.isPositionLocked ?? false) else { return nil }
+    return super.hitTest(point)
+  }
+
   override func mouseDown(with event: NSEvent) {
-    guard let panel = dockPanel else { return }
+    guard let panel = dockPanel, !panel.isPositionLocked else { return }
 
     finishResize(notifyDelegate: true)
     dragStartLocation = screenLocation(for: event)
@@ -250,7 +255,15 @@ class DockResizeHandleView: NSView {
       panel.dockDelegate?.dockPanelDidFinishResize(panel)
     }
     if let resizeInteractionToken {
-      panel?.endResizeInteraction(resizeInteractionToken)
+      if shouldNotifyDelegate {
+        // The delegate commits the rounded size on the next frame. Keep the
+        // original resize anchor alive through that final layout pass.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (1.0 / 60.0)) { [weak panel] in
+          panel?.endResizeInteraction(resizeInteractionToken)
+        }
+      } else {
+        panel?.endResizeInteraction(resizeInteractionToken)
+      }
       self.resizeInteractionToken = nil
     }
 

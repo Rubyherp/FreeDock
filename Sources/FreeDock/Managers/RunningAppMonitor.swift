@@ -40,13 +40,13 @@ class RunningAppMonitor: ObservableObject {
   }
 
   func refresh() {
-    // Assign unconditionally so @Published emits for visibility and focus
-    // changes even when the set of running bundle IDs stays the same.
-    runningBundleIDs = Set(
+    let updated = Set(
       NSWorkspace.shared.runningApplications
         .filter { $0.activationPolicy != .prohibited }
         .compactMap(\.bundleIdentifier)
     )
+    guard updated != runningBundleIDs else { return }
+    runningBundleIDs = updated
   }
 
   func configureRecentApplications(
