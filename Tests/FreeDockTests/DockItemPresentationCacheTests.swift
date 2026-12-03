@@ -100,4 +100,20 @@ struct DockItemPresentationCacheTests {
     #expect(item(path: appPath).resolvedBundleID == resolved)
     #expect(item(path: appPath).resolvedBundleID == resolved)
   }
+
+  @Test("Hermes launcher resolves to its runtime without aliasing unrelated apps")
+  func setupLauncherBundleIdentifier() {
+    #expect(
+      AppInfo.launchTargetBundleID(from: "com.nousresearch.hermes.setup")
+        == "com.nousresearch.hermes"
+    )
+    #expect(
+      AppInfo.launchTargetBundleID(from: "com.example.application")
+        == "com.example.application"
+    )
+    #expect(
+      AppInfo.launchTargetBundleID(from: "com.example.application.setup")
+        == "com.example.application.setup"
+    )
+  }
 }
