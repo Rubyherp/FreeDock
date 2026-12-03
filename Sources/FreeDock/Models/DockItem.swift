@@ -1,7 +1,7 @@
 import Foundation
 import UniformTypeIdentifiers
 
-enum DockItemKind: String, Codable, Equatable, Sendable {
+enum DockItemKind: String, Codable, Equatable, Hashable, Sendable {
   case application
   case document
   case folder
@@ -84,7 +84,7 @@ struct FolderStackOptions: Codable, Equatable, Hashable, Sendable {
   }
 }
 
-struct DockItem: Codable, Identifiable, Equatable, Sendable {
+struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
   var id: UUID
   var path: String
   var label: String?

@@ -1,5 +1,9 @@
 import Cocoa
 
+/// Presentations are cheap to rebuild but reading icons and names is not, so a
+/// short lifetime keeps availability fresh without re-reading on every pass.
+private let presentationCacheLifetime: TimeInterval = 2
+
 @MainActor
 struct DockItemPresentation {
   let displayName: String
@@ -9,35 +13,104 @@ struct DockItemPresentation {
   let kindDescription: String
   let badgeSymbolName: String?
 
-  private final class Cached: NSObject {
-    let value: DockItemPresentation
-    let expiresAt = Date().addingTimeInterval(2)
-    init(_ value: DockItemPresentation) { self.value = value }
+  /// Everything that changes the rendered presentation. Hashing this costs a
+  /// fraction of what the old JSON-encoded cache key cost, and it allocates
+  /// nothing like a base64 string of the item's icon data.
+  struct Key: Hashable {
+    let item: DockItem
+    let trashIsEmpty: Bool
+
+    static func == (lhs: Key, rhs: Key) -> Bool {
+      lhs.trashIsEmpty == rhs.trashIsEmpty
+        && lhs.item.kind == rhs.item.kind
+        && lhs.item.path == rhs.item.path
+        && lhs.item.label == rhs.item.label
+        && lhs.item.folderOptions == rhs.item.folderOptions
+        && lhs.item.smartStackSource == rhs.item.smartStackSource
+        && lhs.item.customIconData == rhs.item.customIconData
+    }
+
+    /// Identity is deliberately excluded: two items that render identically
+    /// should share a cached presentation even if one was re-created.
+    func hash(into hasher: inout Hasher) {
+      hasher.combine(item.kind)
+      hasher.combine(item.path)
+      hasher.combine(item.label)
+      hasher.combine(item.folderOptions)
+      hasher.combine(item.smartStackSource)
+      hasher.combine(item.customIconData)
+      hasher.combine(trashIsEmpty)
+    }
   }
 
-  private static let cache: NSCache<NSString, Cached> = {
-    let cache = NSCache<NSString, Cached>()
+  static func key(for item: DockItem) -> Key {
+    Key(
+      item: item,
+      trashIsEmpty: item.kind == .trash && TrashMonitor.shared.isEmpty
+    )
+  }
+
+  /// `NSCache` needs object keys; wrap the value key with a precomputed hash so
+  /// bucket lookups do not rehash the item's icon data.
+  private final class CacheKey: NSObject {
+    let key: Key
+    private let hashedValue: Int
+
+    init(_ key: Key) {
+      self.key = key
+      hashedValue = key.hashValue
+      super.init()
+    }
+
+    override var hash: Int { hashedValue }
+
+    override func isEqual(_ object: Any?) -> Bool {
+      (object as? CacheKey)?.key == key
+    }
+  }
+
+  private final class Cached: NSObject {
+    let value: DockItemPresentation
+    let expiresAt: Date
+
+    init(_ value: DockItemPresentation) {
+      self.value = value
+      expiresAt = Date().addingTimeInterval(presentationCacheLifetime)
+    }
+  }
+
+  private static let cache: NSCache<CacheKey, Cached> = {
+    let cache = NSCache<CacheKey, Cached>()
     cache.countLimit = 512
     return cache
   }()
 
+  #if DEBUG
+    /// Test seam: number of cache misses, so the caching behaviour can be
+    /// asserted without timing anything.
+    private(set) static var uncachedResolveCount = 0
+  #endif
+
   static func resolve(_ item: DockItem) -> DockItemPresentation {
-    // Include every persisted customization and Trash state in the key.
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys]
-    let data = (try? encoder.encode(item)) ?? Data()
-    let key =
-      (data.base64EncodedString()
-      + (item.kind == .trash ? String(TrashMonitor.shared.isEmpty) : "")) as NSString
-    if let cached = cache.object(forKey: key), cached.expiresAt > Date() {
+    let cacheKey = CacheKey(key(for: item))
+    if let cached = cache.object(forKey: cacheKey), cached.expiresAt > Date() {
       return cached.value
     }
     let value = resolveUncached(item)
-    cache.setObject(Cached(value), forKey: key)
+    cache.setObject(Cached(value), forKey: cacheKey)
     return value
   }
 
+  /// Drops every cached presentation, for callers that know the dock content
+  /// changed in a way the key cannot see.
+  static func invalidateCache() {
+    cache.removeAllObjects()
+  }
+
   private static func resolveUncached(_ item: DockItem) -> DockItemPresentation {
+    #if DEBUG
+      uncachedResolveCount += 1
+    #endif
     if item.kind == .trash {
       let isEmpty = TrashMonitor.shared.isEmpty
       let image =
@@ -100,10 +173,7 @@ struct DockItemPresentation {
     }
     icon.size = NSSize(width: 64, height: 64)
 
-    let bundleID =
-      item.kind == .application
-      ? AppInfo.resolveBundleID(from: path)
-      : nil
+    let bundleID = item.resolvedBundleID
     return DockItemPresentation(
       displayName: displayName,
       icon: icon,

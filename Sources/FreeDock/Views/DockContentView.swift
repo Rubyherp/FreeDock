@@ -537,7 +537,7 @@ struct DockContentView: View {
         actions.isWindowPreviewAccessibilityTrusted,
       isWindowPreviewScreenCaptureTrusted:
         actions.isWindowPreviewScreenCaptureTrusted,
-      isRunning: DockItemPresentation.resolve(item).bundleID.map {
+      isRunning: item.resolvedBundleID.map {
         applicationMonitor.runningBundleIDs.contains($0)
       } ?? false,
       isInteractionSuspended: suspendHoverEffects,
