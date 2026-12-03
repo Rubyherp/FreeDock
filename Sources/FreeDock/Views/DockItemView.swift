@@ -213,8 +213,8 @@ struct DockItemView: View {
       .shadow(color: .black.opacity(0.16), radius: 1, y: 1)
       .offset(
         orientation == .horizontal
-          ? CGSize(width: 0, height: 7)
-          : CGSize(width: -7, height: 0)
+          ? CGSize(width: 0, height: 4)
+          : CGSize(width: -4, height: 0)
       )
       .opacity(isRunning && showRunningIndicator ? 1 : 0)
       .scaleEffect(isRunning && showRunningIndicator ? 1 : 0.35)

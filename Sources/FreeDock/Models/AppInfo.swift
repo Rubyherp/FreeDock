@@ -52,12 +52,23 @@ struct AppInfo {
     bundleIDCache[appPath] = resolved
     return resolved.isEmpty ? nil : resolved
   }
+
+  /// Hermes installs a setup launcher that opens a separately bundled runtime.
+  /// Keep this alias explicit: a `.setup` suffix alone does not establish that
+  /// another application is the launch target.
+  static func launchTargetBundleID(from bundleID: String) -> String {
+    bundleID == "com.nousresearch.hermes.setup"
+      ? "com.nousresearch.hermes" : bundleID
+  }
 }
 
 extension DockItem {
   /// Bundle identifier for application items, memoized so render passes never
   /// touch the app bundle on disk.
   @MainActor var resolvedBundleID: String? {
-    kind == .application ? AppInfo.cachedBundleID(from: path) : nil
+    guard kind == .application,
+      let bundleID = AppInfo.cachedBundleID(from: path)
+    else { return nil }
+    return AppInfo.launchTargetBundleID(from: bundleID)
   }
 }
