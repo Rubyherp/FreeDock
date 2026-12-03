@@ -152,6 +152,14 @@ struct DockItemView: View {
       }
     )
     .onHover(perform: updateHover)
+    // `onHover` is inert while another app is frontmost, so an inactive dock
+    // would only react after a click. The tracking area reports in inactive
+    // windows too; `updateHover` ignores the duplicate events.
+    .background(
+      HoverTrackingArea { hovering in
+        updateHover(hovering)
+      }
+    )
     .onChange(of: isInteractionSuspended) { suspended in
       if suspended { updateHover(false) }
     }
