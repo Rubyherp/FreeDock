@@ -2,131 +2,195 @@ import Foundation
 import OSLog
 
 enum ConfigLoadSource: Equatable {
-    case primary
-    case backup(Int)
-    case fresh
+  case primary
+  case backup(Int)
+  case fresh
 }
 
+@MainActor
 final class ConfigManager {
-    static let backupGenerationCount = 3
+  static let backupGenerationCount = 3
 
-    let configPath: URL
-    let loadedFromDisk: Bool
-    let loadSource: ConfigLoadSource
-    private let backupPaths: [URL]
-    private let queue = DispatchQueue(label: "com.freedock.config", qos: .utility)
-    private var saveWorkItem: DispatchWorkItem?
+  let configPath: URL
+  let loadedFromDisk: Bool
+  let loadSource: ConfigLoadSource
+  private let backupPaths: [URL]
+  private let writer: ConfigDiskWriter
+  private var pendingSave: Task<Void, Never>?
+  private var saveRevision: UInt64 = 0
 
-    var config: AppConfig
+  var config: AppConfig
 
-    init(configPath: URL) {
-        self.configPath = configPath
-        backupPaths = Self.makeBackupPaths(for: configPath)
+  init(configPath: URL) {
+    self.configPath = configPath
+    backupPaths = Self.makeBackupPaths(for: configPath)
+    writer = ConfigDiskWriter(configPath: configPath, backupPaths: backupPaths)
 
-        let candidates: [(URL, ConfigLoadSource)] = [(configPath, .primary)]
-            + backupPaths.enumerated().map { ($0.element, .backup($0.offset)) }
-        if let loaded = candidates.lazy.compactMap({ url, source in
-            Self.decodeConfig(at: url).map { ($0, source) }
-        }).first {
-            config = loaded.0
-            loadSource = loaded.1
-            loadedFromDisk = true
-        } else {
-            config = AppConfig()
-            loadSource = .fresh
-            loadedFromDisk = false
+    let candidates: [(URL, ConfigLoadSource)] =
+      [(configPath, .primary)]
+      + backupPaths.enumerated().map { ($0.element, .backup($0.offset)) }
+    if let loaded = candidates.lazy.compactMap({ url, source in
+      Self.decodeConfig(at: url).map { ($0, source) }
+    }).first {
+      config = loaded.0
+      loadSource = loaded.1
+      loadedFromDisk = true
+    } else {
+      config = AppConfig()
+      loadSource = .fresh
+      loadedFromDisk = false
+    }
+  }
+
+  nonisolated static func load(from path: URL) -> AppConfig {
+    decodeConfig(at: path) ?? AppConfig()
+  }
+
+  var hasRecoverableBackup: Bool {
+    backupPaths.contains { Self.decodeConfig(at: $0) != nil }
+  }
+
+  func save() {
+    saveRevision += 1
+    let revision = saveRevision
+    pendingSave?.cancel()
+    let snapshot = config
+    let previous = pendingSave
+    let writer = writer
+    pendingSave = Task.detached(priority: .utility) {
+      do { try await Task.sleep(nanoseconds: 500_000_000) } catch { return }
+      await previous?.value
+      guard !Task.isCancelled else { return }
+      await writer.save(snapshot, revision: revision)
+    }
+  }
+
+  /// Enqueue an immediate write without blocking AppKit. Preserve ordering
+  /// for workflows such as backup-before-import.
+  func saveNow() {
+    saveRevision += 1
+    let revision = saveRevision
+    pendingSave?.cancel()
+    let previous = pendingSave
+    let snapshot = config
+    let writer = writer
+    pendingSave = Task.detached(priority: .utility) {
+      await previous?.value
+      await writer.save(snapshot, revision: revision)
+    }
+  }
+
+  /// Synchronous flush is reserved for process termination and test fixtures.
+  func saveImmediately() {
+    saveRevision += 1
+    let revision = saveRevision
+    pendingSave?.cancel()
+    let previous = pendingSave
+    let snapshot = config
+    let writer = writer
+    let completion = DispatchSemaphore(value: 0)
+    Task.detached {
+      await previous?.value
+      await writer.save(snapshot, revision: revision)
+      completion.signal()
+    }
+    completion.wait()
+  }
+
+  @discardableResult
+  func restoreLatestBackup() async -> Bool {
+    pendingSave?.cancel()
+    await pendingSave?.value
+    let paths = backupPaths
+    let restored = await Task.detached(priority: .utility) {
+      paths.lazy.compactMap { Self.decodeConfig(at: $0) }.first
+    }.value
+    guard let restored else { return false }
+    config = restored
+    saveNow()
+    await pendingSave?.value
+    return true
+  }
+
+  func waitForPendingSave() async { await pendingSave?.value }
+
+  nonisolated private static func decodeConfig(at url: URL) -> AppConfig? {
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return try? ConfigFileCodec.decode(data)
+  }
+
+  private static func makeBackupPaths(for configPath: URL) -> [URL] {
+    let directory = configPath.deletingLastPathComponent()
+    let name = configPath.lastPathComponent
+    return (0..<backupGenerationCount).map { generation in
+      let suffix = generation == 0 ? ".bak" : ".bak.\(generation)"
+      return directory.appendingPathComponent(name + suffix)
+    }
+  }
+}
+
+actor ConfigDiskWriter {
+  let configPath: URL
+  let backupPaths: [URL]
+  private var lastValidData: Data?
+  private var latestRevision: UInt64 = 0
+
+  init(configPath: URL, backupPaths: [URL]) {
+    self.configPath = configPath
+    self.backupPaths = backupPaths
+  }
+
+  func save(_ config: AppConfig, revision: UInt64) {
+    guard revision > latestRevision else { return }
+    latestRevision = revision
+    let performanceInterval = PerformanceTrace.begin("ConfigSave")
+    defer { PerformanceTrace.end(performanceInterval) }
+    do {
+      let data = try ConfigFileCodec.encode(config)
+      try FileManager.default.createDirectory(
+        at: configPath.deletingLastPathComponent(),
+        withIntermediateDirectories: true
+      )
+      let existing = try? Data(contentsOf: configPath)
+      // Decode only when the primary changed outside this writer. This
+      // preserves corruption recovery without repeatedly decoding our own writes.
+      if let existing,
+        existing == lastValidData || (try? ConfigFileCodec.decode(existing)) != nil
+      {
+        try rotateBackups()
+      }
+      try data.write(to: configPath, options: .atomic)
+      lastValidData = data
+    } catch {
+      os_log(
+        .error,
+        "[FreeDock] Config save error: %{public}@",
+        error.localizedDescription
+      )
+    }
+  }
+
+  private func rotateBackups() throws {
+    let fileManager = FileManager.default
+    if let oldest = backupPaths.last,
+      fileManager.fileExists(atPath: oldest.path)
+    {
+      try fileManager.removeItem(at: oldest)
+    }
+    if backupPaths.count > 1 {
+      for index in stride(
+        from: backupPaths.count - 1,
+        through: 1,
+        by: -1
+      ) {
+        let source = backupPaths[index - 1]
+        let destination = backupPaths[index]
+        if fileManager.fileExists(atPath: source.path) {
+          try fileManager.moveItem(at: source, to: destination)
         }
+      }
     }
+    try fileManager.copyItem(at: configPath, to: backupPaths[0])
+  }
 
-    static func load(from path: URL) -> AppConfig {
-        decodeConfig(at: path) ?? AppConfig()
-    }
-
-    var hasRecoverableBackup: Bool {
-        backupPaths.contains { Self.decodeConfig(at: $0) != nil }
-    }
-
-    func save() {
-        saveWorkItem?.cancel()
-        let snapshot = config
-        let workItem = DispatchWorkItem { [weak self] in self?._save(snapshot) }
-        saveWorkItem = workItem
-        queue.asyncAfter(deadline: .now() + 0.5, execute: workItem)
-    }
-
-    func saveImmediately() {
-        saveWorkItem?.cancel()
-        let snapshot = config
-        queue.sync { [weak self] in self?._save(snapshot) }
-    }
-
-    @discardableResult
-    func restoreLatestBackup() -> Bool {
-        saveWorkItem?.cancel()
-        guard let restored = backupPaths.lazy.compactMap({
-            Self.decodeConfig(at: $0)
-        }).first else { return false }
-        config = restored
-        queue.sync { [weak self] in self?._save(restored) }
-        return true
-    }
-
-    private func _save(_ config: AppConfig) {
-        let performanceInterval = PerformanceTrace.begin("ConfigSave")
-        defer { PerformanceTrace.end(performanceInterval) }
-        do {
-            let data = try ConfigFileCodec.encode(config)
-            try FileManager.default.createDirectory(
-                at: configPath.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            if Self.decodeConfig(at: configPath) != nil {
-                try rotateBackups()
-            }
-            try data.write(to: configPath, options: .atomic)
-        } catch {
-            os_log(
-                .error,
-                "[FreeDock] Config save error: %{public}@",
-                error.localizedDescription
-            )
-        }
-    }
-
-    private func rotateBackups() throws {
-        let fileManager = FileManager.default
-        if let oldest = backupPaths.last,
-           fileManager.fileExists(atPath: oldest.path)
-        {
-            try fileManager.removeItem(at: oldest)
-        }
-        if backupPaths.count > 1 {
-            for index in stride(
-                from: backupPaths.count - 1,
-                through: 1,
-                by: -1
-            ) {
-                let source = backupPaths[index - 1]
-                let destination = backupPaths[index]
-                if fileManager.fileExists(atPath: source.path) {
-                    try fileManager.moveItem(at: source, to: destination)
-                }
-            }
-        }
-        try fileManager.copyItem(at: configPath, to: backupPaths[0])
-    }
-
-    private static func decodeConfig(at url: URL) -> AppConfig? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? ConfigFileCodec.decode(data)
-    }
-
-    private static func makeBackupPaths(for configPath: URL) -> [URL] {
-        let directory = configPath.deletingLastPathComponent()
-        let name = configPath.lastPathComponent
-        return (0..<backupGenerationCount).map { generation in
-            let suffix = generation == 0 ? ".bak" : ".bak.\(generation)"
-            return directory.appendingPathComponent(name + suffix)
-        }
-    }
 }

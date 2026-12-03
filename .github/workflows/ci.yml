@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     name: Build and Test
@@ -13,12 +17,73 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: ${{ runner.os }}-swift-${{ hashFiles('Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-swift-
+
+      - name: Format lint (whole repository)
+        run: swift format lint --recursive --strict Sources Tests
+
+      - name: Determine changed Swift files
+        id: changed
+        run: |
+          # Compare against the merge base so multi-commit PRs are fully linted.
+          if git rev-parse --verify --quiet origin/main >/dev/null; then
+            BASE=$(git merge-base origin/main HEAD)
+          else
+            BASE=$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)
+          fi
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          git diff --name-only --diff-filter=ACM "$BASE" HEAD -- '*.swift' \
+            > "$RUNNER_TEMP/changed-swift.txt"
+          echo "Changed Swift files: $(wc -l < "$RUNNER_TEMP/changed-swift.txt" | tr -d ' ')"
+
+      - name: Lint changed Swift files
+        run: |
+          while IFS= read -r swift_file; do
+            [ -z "$swift_file" ] && continue
+            swift format lint --strict "$swift_file" || exit 1
+          done < "$RUNNER_TEMP/changed-swift.txt"
+
+      - name: Check whitespace
+        run: git diff --check "${{ steps.changed.outputs.base }}" HEAD
+
       - name: Build
         run: swift build
 
-      - name: Test
-        run: swift test
+      - name: Test with coverage
+        run: swift test --enable-code-coverage
+
+      - name: Coverage summary
+        run: |
+          COV_JSON=$(swift test --show-codecov-path)
+          PROFDATA="$(dirname "$COV_JSON")/default.profdata"
+          TEST_BIN=$(find .build \
+            -path '*.xctest/Contents/MacOS/FreeDock*Tests' -type f | head -1)
+          xcrun llvm-cov report "$TEST_BIN" \
+            -instr-profile="$PROFDATA" \
+            -ignore-filename-regex='(\.build|Tests)/' | tee "$RUNNER_TEMP/coverage.txt"
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: ${{ runner.temp }}/coverage.txt
+
+      - name: Package release app
+        run: ./scripts/build.sh --release
+
+      - name: Validate app bundle
+        run: |
+          plutil -lint build/FreeDock.app/Contents/Info.plist
+          codesign --verify --deep --strict build/FreeDock.app

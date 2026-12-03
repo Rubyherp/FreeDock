@@ -1,4 +1,4 @@
-.PHONY: bundle run test test-reliability clean release
+.PHONY: bundle run test test-reliability clean release format lint
 
 bundle:
 	./scripts/build.sh
@@ -22,4 +22,7 @@ clean:
 	rm -rf build/
 
 format:
-	swift format --recursive Sources Tests
+	swift format format --in-place --recursive Sources Tests
+
+lint:
+	swift format lint --recursive --strict Sources Tests
