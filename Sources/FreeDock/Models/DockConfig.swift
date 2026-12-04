@@ -16,6 +16,9 @@ struct DockSettings: Equatable, Sendable {
   var dynamicApplicationLimit: Int
   var autoHideWhenDocked: Bool
   var autoHideDelay: Double
+  var revealDelay: Double
+  var hideInFullscreen: Bool
+  var quickLaunchAllDocks: Bool
 
   init(_ config: DockConfig) {
     orientation = config.orientation
@@ -33,6 +36,9 @@ struct DockSettings: Equatable, Sendable {
     dynamicApplicationLimit = config.dynamicApplicationLimit
     autoHideWhenDocked = config.autoHideWhenDocked
     autoHideDelay = config.autoHideDelay
+    revealDelay = config.revealDelay
+    hideInFullscreen = config.hideInFullscreen
+    quickLaunchAllDocks = config.quickLaunchAllDocks
   }
 }
 
@@ -44,6 +50,7 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   static let cornerRadiusRange = 8.0...32.0
   static let shadowStrengthRange = 0.0...2.0
   static let autoHideDelayRange = 0.1...5.0
+  static let revealDelayRange = 0.0...2.0
 
   var id: UUID
   var name: String
@@ -65,6 +72,9 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   var showDynamicApplications: Bool
   var dynamicApplicationLimit: Int
   var autoHideDelay: Double
+  var revealDelay: Double
+  var hideInFullscreen: Bool
+  var quickLaunchAllDocks: Bool
 
   init(
     id: UUID = UUID(), name: String, position: CGPoint = .zero,
@@ -78,7 +88,10 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
     showRunningIndicators: Bool = true,
     showDynamicApplications: Bool = false,
     dynamicApplicationLimit: Int = 5,
-    autoHideDelay: Double = 1
+    autoHideDelay: Double = 1,
+    revealDelay: Double = 0.15,
+    hideInFullscreen: Bool = false,
+    quickLaunchAllDocks: Bool = false
   ) {
     self.id = id
     self.name = name
@@ -100,6 +113,9 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
     self.showDynamicApplications = showDynamicApplications
     self.dynamicApplicationLimit = min(max(dynamicApplicationLimit, 1), 10)
     self.autoHideDelay = Self.clamp(autoHideDelay, to: Self.autoHideDelayRange)
+    self.revealDelay = Self.clamp(revealDelay, to: Self.revealDelayRange)
+    self.hideInFullscreen = hideInFullscreen
+    self.quickLaunchAllDocks = quickLaunchAllDocks
     normalizeDisplayPlacementEdge()
   }
 
@@ -131,6 +147,9 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
     dynamicApplicationLimit = min(max(settings.dynamicApplicationLimit, 1), 10)
     autoHideWhenDocked = settings.autoHideWhenDocked
     autoHideDelay = Self.clamp(settings.autoHideDelay, to: Self.autoHideDelayRange)
+    revealDelay = Self.clamp(settings.revealDelay, to: Self.revealDelayRange)
+    hideInFullscreen = settings.hideInFullscreen
+    quickLaunchAllDocks = settings.quickLaunchAllDocks
     normalizeDisplayPlacementEdge()
   }
 
@@ -161,7 +180,10 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
       showRunningIndicators: showRunningIndicators,
       showDynamicApplications: showDynamicApplications,
       dynamicApplicationLimit: dynamicApplicationLimit,
-      autoHideDelay: autoHideDelay
+      autoHideDelay: autoHideDelay,
+      revealDelay: revealDelay,
+      hideInFullscreen: hideInFullscreen,
+      quickLaunchAllDocks: quickLaunchAllDocks
     )
   }
 
@@ -186,6 +208,9 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
     case showDynamicApplications
     case dynamicApplicationLimit
     case autoHideDelay
+    case revealDelay
+    case hideInFullscreen
+    case quickLaunchAllDocks
   }
 
   /// Config files created before edge auto-hide existed keep the new default behavior.
@@ -249,6 +274,12 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
       try container.decodeIfPresent(Double.self, forKey: .autoHideDelay) ?? 1,
       to: Self.autoHideDelayRange
     )
+    revealDelay = Self.clamp(
+      try container.decodeIfPresent(Double.self, forKey: .revealDelay) ?? 0.15,
+      to: Self.revealDelayRange)
+    hideInFullscreen = try container.decodeIfPresent(Bool.self, forKey: .hideInFullscreen) ?? false
+    quickLaunchAllDocks =
+      try container.decodeIfPresent(Bool.self, forKey: .quickLaunchAllDocks) ?? false
     normalizeDisplayPlacementEdge()
   }
 }

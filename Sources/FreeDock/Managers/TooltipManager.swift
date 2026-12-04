@@ -6,6 +6,7 @@ final class TooltipManager {
   static let shared = TooltipManager()
   private var panel: NSPanel?
   private var showTask: DispatchWorkItem?
+  private var hostingView: NSHostingView<AnyView>?
 
   func show(_ text: String, at screenRect: NSRect, orientation: Orientation) {
     showTask?.cancel()
@@ -20,26 +21,25 @@ final class TooltipManager {
     showTask?.cancel()
     showTask = nil
     panel?.orderOut(nil)
-    panel = nil
   }
 
   private func present(_ text: String, at screenRect: NSRect, orientation: Orientation) {
-    panel?.orderOut(nil)
-    panel = nil
-    let p = NSPanel(
-      contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
-      defer: false)
+    let p =
+      panel
+      ?? NSPanel(
+        contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+        defer: false)
     p.isOpaque = false
     p.backgroundColor = .clear
     p.level = .popUpMenu
     p.ignoresMouseEvents = true
     p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    let host = NSHostingView(
-      rootView:
-        Text(text)
+    let content = AnyView(
+      Text(text)
         .font(.system(size: 12, weight: .medium))
-        .lineLimit(1)
-        .fixedSize()
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 300)
         .padding(.horizontal, 11)
         .padding(.vertical, 6)
         .background(.ultraThinMaterial)
@@ -49,15 +49,29 @@ final class TooltipManager {
             .stroke(.white.opacity(0.25), lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.22), radius: 10, y: 4))
+    let host = hostingView ?? NSHostingView(rootView: content)
+    host.rootView = content
+    hostingView = host
     let size = host.fittingSize
     p.contentView = host
-    let origin: NSPoint
+    let visible =
+      (NSScreen.screens.max {
+        $0.frame.intersection(screenRect).width * $0.frame.intersection(screenRect).height
+          < $1.frame.intersection(screenRect).width * $1.frame.intersection(screenRect).height
+      } ?? NSScreen.main)?.visibleFrame ?? screenRect.insetBy(dx: -300, dy: -100)
+    var origin: NSPoint
     switch orientation {
     case .horizontal:
-      origin = NSPoint(x: screenRect.midX - size.width / 2, y: screenRect.maxY + 6)
+      origin = NSPoint(
+        x: screenRect.midX - size.width / 2,
+        y: screenRect.midY > visible.midY ? screenRect.minY - size.height - 6 : screenRect.maxY + 6)
     case .vertical:
-      origin = NSPoint(x: screenRect.maxX + 6, y: screenRect.midY - size.height / 2)
+      origin = NSPoint(
+        x: screenRect.midX > visible.midX ? screenRect.minX - size.width - 6 : screenRect.maxX + 6,
+        y: screenRect.midY - size.height / 2)
     }
+    origin.x = max(visible.minX + 4, min(origin.x, visible.maxX - size.width - 4))
+    origin.y = max(visible.minY + 4, min(origin.y, visible.maxY - size.height - 4))
     p.setFrame(NSRect(origin: origin, size: size), display: false)
     p.orderFront(nil)
     panel = p

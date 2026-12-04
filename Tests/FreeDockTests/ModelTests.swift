@@ -330,16 +330,16 @@ func appConfigActiveDockWriteback() {
   #expect(config.profiles[1].docks[0].name == "Updated")
 }
 
-@Test("Encoded profiles include an active-dock compatibility mirror")
+@Test("Encoded profiles omit the duplicate active-dock mirror")
 func appConfigEncodesCompatibilityMirror() throws {
   let profile = DockProfile(name: "Work", docks: [DockConfig(name: "Visible")])
   let config = AppConfig(profiles: [profile], activeProfileID: profile.id)
   let data = try JSONEncoder().encode(config)
   let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-  let mirroredDocks = try #require(object["docks"] as? [[String: Any]])
+  #expect(object["docks"] == nil)
 
   #expect(object["formatVersion"] as? Int == AppConfig.currentFormatVersion)
-  #expect(mirroredDocks.first?["name"] as? String == "Visible")
+  #expect(try JSONDecoder().decode(AppConfig.self, from: data).docks.first?.name == "Visible")
 }
 
 @Test("Empty config is valid")

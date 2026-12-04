@@ -15,6 +15,7 @@ class DockState: ObservableObject {
   @Published var showRunningIndicators: Bool
   @Published var showDynamicApplications: Bool
   @Published var dynamicApplicationLimit: Int
+  @Published var quickLaunchItems: [DockItem]?
   @Published private(set) var isQuickLaunchPresented = false
   @Published private(set) var quickLaunchFocusGeneration = 0
   private var observedItems: [DockItem]
