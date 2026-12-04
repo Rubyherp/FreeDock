@@ -390,11 +390,8 @@ struct DockContentView: View {
       }
       .contentShape(Rectangle())
       .onDrop(
-        of: [Self.dockItemType],
-        delegate: itemDropDelegate(
-          destination: .trailing,
-          isTargeted: $trailingTargeted
-        )
+        of: [Self.dockItemType, .fileURL],
+        delegate: appendDropDelegate(isTargeted: $trailingTargeted)
       )
     } else {
       ForEach(
@@ -450,11 +447,8 @@ struct DockContentView: View {
               .allowsHitTesting(false)
           }
           .onDrop(
-            of: [Self.dockItemType],
-            delegate: itemDropDelegate(
-              destination: .trailing,
-              isTargeted: $trailingTargeted
-            )
+            of: [Self.dockItemType, .fileURL],
+            delegate: appendDropDelegate(isTargeted: $trailingTargeted)
           )
       }
     }
