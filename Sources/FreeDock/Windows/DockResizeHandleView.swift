@@ -122,45 +122,40 @@ class DockResizeHandleView: NSView {
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
 
-    let accent = NSColor.controlAccentColor
-    let visible = isHovered || isResizing
+    guard isHovered || isResizing else { return }
 
-    guard visible else { return }
+    // Same idiom as the move handle: one thin pill in the dock's own chrome
+    // colour. This one runs along the edge the dock grows from, so the two
+    // handles read as a pair instead of two different gizmos.
+    let thickness: CGFloat = isResizing ? 4 : 3
+    let length: CGFloat = 18
+    let inset: CGFloat = 6
 
-    let handleLength =
-      orientation == .horizontal
-      ? min(30, max(18, bounds.height - 16))
-      : min(30, max(18, bounds.width - 16))
-    let backgroundRect =
-      orientation == .horizontal
-      ? NSRect(
-        x: bounds.midX - 6, y: bounds.midY - handleLength / 2, width: 12, height: handleLength)
-      : NSRect(
-        x: bounds.midX - handleLength / 2, y: bounds.midY - 6, width: handleLength, height: 12)
+    let pill: NSRect
+    if orientation == .horizontal {
+      pill = NSRect(
+        x: bounds.maxX - inset - thickness,
+        y: bounds.midY - length / 2,
+        width: thickness,
+        height: length
+      )
+    } else {
+      pill = NSRect(
+        x: bounds.midX - length / 2,
+        y: bounds.minY + inset,
+        width: length,
+        height: thickness
+      )
+    }
 
-    (isResizing ? accent : NSColor.controlBackgroundColor)
-      .withAlphaComponent(isResizing ? 0.20 : 0.42)
+    (isResizing ? NSColor.controlAccentColor : NSColor.labelColor)
+      .withAlphaComponent(isResizing ? 0.55 : 0.34)
       .setFill()
     NSBezierPath(
-      roundedRect: backgroundRect,
-      xRadius: 6,
-      yRadius: 6
+      roundedRect: pill,
+      xRadius: thickness / 2,
+      yRadius: thickness / 2
     ).fill()
-
-    let marks = NSBezierPath()
-    for offset in [-2.25, 2.25] {
-      if orientation == .horizontal {
-        marks.move(to: NSPoint(x: bounds.midX + offset, y: bounds.midY - 5))
-        marks.line(to: NSPoint(x: bounds.midX + offset, y: bounds.midY + 5))
-      } else {
-        marks.move(to: NSPoint(x: bounds.midX - 5, y: bounds.midY + offset))
-        marks.line(to: NSPoint(x: bounds.midX + 5, y: bounds.midY + offset))
-      }
-    }
-    marks.lineWidth = 1.4
-    marks.lineCapStyle = .round
-    (isResizing ? accent : NSColor.secondaryLabelColor.withAlphaComponent(0.72)).setStroke()
-    marks.stroke()
   }
 
   override func mouseEntered(with _: NSEvent) {
