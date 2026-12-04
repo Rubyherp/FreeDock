@@ -648,7 +648,7 @@ struct DockItemView: View {
   }
 
   private var tooltipAnchor: NSRect {
-    let expansion = iconSize * (max(1, tooltipMagnification) - 1)
+    let expansion = CGFloat(iconSize) * (max(1, tooltipMagnification) - 1)
     if orientation == .horizontal {
       return NSRect(
         x: screenRect.minX - expansion / 2, y: screenRect.minY,
