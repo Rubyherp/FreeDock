@@ -190,28 +190,32 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   func registerUndo(
     _ actionName: String,
-    action: @escaping (AppDelegate) -> Void
+    action: @escaping @MainActor @Sendable (AppDelegate) -> Void
   ) {
     actionUndoManager.registerUndo(withTarget: self) { target in
-      let inverse = target.configManager.config
-      target.actionUndoManager.disableUndoRegistration()
-      action(target)
-      target.actionUndoManager.enableUndoRegistration()
-      target.registerConfigRestore(actionName, snapshot: inverse)
+      MainActor.assumeIsolated {
+        let inverse = target.configManager.config
+        target.actionUndoManager.disableUndoRegistration()
+        action(target)
+        target.actionUndoManager.enableUndoRegistration()
+        target.registerConfigRestore(actionName, snapshot: inverse)
+      }
     }
     actionUndoManager.setActionName(actionName)
   }
 
   private func registerConfigRestore(_ name: String, snapshot: AppConfig) {
     actionUndoManager.registerUndo(withTarget: self) { target in
-      let inverse = target.configManager.config
-      target.closeAllDockPanels()
-      target.configManager.config = snapshot
-      target.configureRecentApplicationTracking()
-      target.restoreDocks()
-      target.configManager.save()
-      target.rebuildMenu()
-      target.registerConfigRestore(name, snapshot: inverse)
+      MainActor.assumeIsolated {
+        let inverse = target.configManager.config
+        target.closeAllDockPanels()
+        target.configManager.config = snapshot
+        target.configureRecentApplicationTracking()
+        target.restoreDocks()
+        target.configManager.save()
+        target.rebuildMenu()
+        target.registerConfigRestore(name, snapshot: inverse)
+      }
     }
     actionUndoManager.setActionName(name)
   }
