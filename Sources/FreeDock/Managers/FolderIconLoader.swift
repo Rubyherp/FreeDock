@@ -23,6 +23,7 @@ final class FolderIconLoader {
     if let image = cache.object(forKey: key) { return FolderIcon(image: image) }
     let request = QLThumbnailGenerator.Request(
       fileAt: url, size: CGSize(width: 96, height: 96), scale: 2, representationTypes: .all)
+    let cancellation = ThumbnailCancellation(request)
     let bitmap: CGImage? = await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
@@ -30,7 +31,7 @@ final class FolderIconLoader {
         }
       }
     } onCancel: {
-      QLThumbnailGenerator.shared.cancel(request)
+      Task { @MainActor in cancellation.cancel() }
     }
     let image =
       bitmap.map { NSImage(cgImage: $0, size: NSSize(width: 96, height: 96)) }
@@ -38,4 +39,13 @@ final class FolderIconLoader {
     if !Task.isCancelled { cache.setObject(image, forKey: key) }
     return FolderIcon(image: image)
   }
+}
+
+/// The older SDK's Quick Look request is not Sendable. Keep request ownership
+/// and cancellation on the main actor, including when a loader task is cancelled.
+@MainActor
+private final class ThumbnailCancellation {
+  let request: QLThumbnailGenerator.Request
+  init(_ request: QLThumbnailGenerator.Request) { self.request = request }
+  func cancel() { QLThumbnailGenerator.shared.cancel(request) }
 }
