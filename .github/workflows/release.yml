@@ -19,7 +19,8 @@ jobs:
       - name: Build universal app
         run: |
           ./scripts/build.sh --release
-          lipo -verify_arch arm64 x86_64 build/FreeDock.app/Contents/MacOS/FreeDock
+          lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch arm64
+          lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch x86_64
           codesign --verify --deep --strict build/FreeDock.app
       - name: Package and checksum
         run: |
