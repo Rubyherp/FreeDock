@@ -113,7 +113,12 @@ struct DockContentView: View {
 
   var body: some View {
     dockLayout
-      .background(DockPointerTracker { pointerLocation = $0 })
+      .background(
+        DockPointerTracker { location in
+          guard location != pointerLocation else { return }
+          pointerLocation = location
+        }
+      )
       .transaction { transaction in
         if suspendHoverEffects { transaction.disablesAnimations = true }
       }
@@ -315,10 +320,7 @@ struct DockContentView: View {
       availableLength: available)
     return DockShelfScrollView(
       orientation: orientation,
-      viewportLength: min(
-        available,
-        layout.viewportLength
-          + (state.magnificationEnabled ? iconSize * (state.magnification - 1) * 3 : 0)),
+      viewportLength: layout.viewportLength,
       iconSize: iconSize, spacing: state.itemSpacing, headroom: magnificationHeadroom
     ) { content }
   }
@@ -569,10 +571,11 @@ struct DockContentView: View {
       ),
       quickLaunchResultCount: quickLaunchResults.count
     )
+    // The cell keeps its unmagnified slot: a width that follows the scale makes
+    // every pointer move re-layout the row, and pushes the dock's end around.
     .frame(
-      width: iconSize * (orientation == .horizontal ? scale(for: index, in: presentedItems) : 1)
-        + 9,
-      height: iconSize * (orientation == .vertical ? scale(for: index, in: presentedItems) : 1) + 11
+      width: iconSize + 9,
+      height: iconSize + 11
     )
     .opacity(opacity(for: item))
     .allowsHitTesting(
@@ -730,7 +733,7 @@ struct DockContentView: View {
     guard !suspendHoverEffects, !state.isQuickLaunchPresented,
       state.magnificationEnabled,
       let pointerLocation, items.indices.contains(index),
-      let rect = itemScreenRects[items[index].id]
+      let rect = itemScreenRects[items[index].id], !rect.isEmpty
     else {
       return 1.0
     }
