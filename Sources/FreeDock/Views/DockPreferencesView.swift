@@ -484,9 +484,10 @@ struct DockPreferencesView: View {
     case "Placement":
       return "display monitor orientation horizontal vertical position"
     case "Behavior":
-      return "auto hide delay edge reveal"
+      return "auto hide delay edge reveal fullscreen quick launch search all docks profile"
     case "Content":
-      return "recent running apps trash files folders downloads stack import dock history"
+      return
+        "recent running apps trash files folders downloads stack import dock history pinned items reorder labels rename remove"
     case "Reuse & Reset":
       return "defaults copy other docks reset"
     default:

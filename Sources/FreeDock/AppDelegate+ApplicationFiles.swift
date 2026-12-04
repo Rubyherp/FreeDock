@@ -316,7 +316,7 @@ extension AppDelegate {
 
     guard didRecord else { return }
     configManager.config.recentFiles = records
-    configManager.save()
+    configManager.saveHistory()
   }
 
   func chooseFilesToOpen(

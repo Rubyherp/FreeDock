@@ -175,13 +175,21 @@ FreeDock does not include analytics, advertising, online accounts, or feature pa
 
 ## Configuration and recovery
 
-Profiles, docks, appearance themes, shortcuts, automation rules, custom item artwork, and local recent history are stored in the human-readable file:
+Profiles, docks, appearance themes, shortcuts, and automation rules are stored in:
 
 ```text
 ~/.config/freedock.json
 ```
 
-Before replacing a valid configuration, FreeDock rotates these recovery files:
+Recent files and applications live in the separate lightweight `~/.config/freedock.history.json` file. App switching does not rotate configuration backups, and app history tracking is paused when no active dock shows recent/running apps.
+
+Custom item artwork is deduplicated by SHA-256 in `~/.config/freedock.icons/`. Configuration and profile exports embed the artwork so they remain portable. Keep this directory alongside local recovery files; icon blobs are retained because older backups may still reference them. Format 11 reads older configurations but omits duplicate legacy output keys.
+
+Pinned files and folders use bookmarks to follow Finder renames and moves. Drop Finder files onto a folder or Downloads stack to move them into it, or hold Option to copy. Existing destination files are never overwritten. Hover over a stack during a drag for 0.6 seconds to open it.
+
+Settings → Behavior includes reveal delay, hiding in fullscreen apps, and searching all active-profile docks with Quick Launch. Settings → Content provides editable labels, item removal and drag reordering, plus import of macOS Dock folders. Window previews offer Close and Minimize on hover, and middle-click closes a window when an exact Accessibility target is available.
+
+Before replacing a changed, valid configuration, FreeDock rotates these recovery files:
 
 ```text
 freedock.json.bak

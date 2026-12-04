@@ -22,10 +22,45 @@ final class GlobalShortcutManager: @unchecked Sendable {
   private var eventHandler: EventHandlerRef?
   private var hotKeyReferences: [EventHotKeyRef] = []
   private var actions: [UInt32: @MainActor () -> Void] = [:]
+  private var bindings: [UInt32: (UInt32, UInt32)] = [:]
+  private var recordingObservers: [NSObjectProtocol] = []
+  private var isSuspended = false
+
+  static let recordingBegan = Notification.Name("FreeDockShortcutRecordingBegan")
+  static let recordingEnded = Notification.Name("FreeDockShortcutRecordingEnded")
 
   @MainActor
   init() {
     installEventHandler()
+    for (name, suspended) in [(Self.recordingBegan, true), (Self.recordingEnded, false)] {
+      recordingObservers.append(
+        NotificationCenter.default.addObserver(
+          forName: name, object: nil, queue: .main
+        ) { [weak self] _ in
+          MainActor.assumeIsolated { self?.setSuspended(suspended) }
+        })
+    }
+  }
+
+  deinit {
+    for observer in recordingObservers { NotificationCenter.default.removeObserver(observer) }
+    for reference in hotKeyReferences { UnregisterEventHotKey(reference) }
+    if let eventHandler { RemoveEventHandler(eventHandler) }
+  }
+
+  @MainActor
+  private func setSuspended(_ suspended: Bool) {
+    guard isSuspended != suspended else { return }
+    isSuspended = suspended
+    for reference in hotKeyReferences { UnregisterEventHotKey(reference) }
+    hotKeyReferences.removeAll()
+    if !suspended {
+      for (id, binding) in bindings {
+        if let action = actions[id] {
+          register(id: id, keyCode: binding.0, modifiers: binding.1, action: action)
+        }
+      }
+    }
   }
 
   @MainActor
@@ -35,6 +70,7 @@ final class GlobalShortcutManager: @unchecked Sendable {
     }
     hotKeyReferences.removeAll()
     actions.removeAll()
+    bindings.removeAll()
   }
 
   @discardableResult
@@ -46,6 +82,9 @@ final class GlobalShortcutManager: @unchecked Sendable {
     action: @escaping @MainActor () -> Void
   ) -> Bool {
     guard eventHandler != nil else { return false }
+    bindings[id] = (keyCode, modifiers)
+    actions[id] = action
+    if isSuspended { return true }
 
     var reference: EventHotKeyRef?
     let hotKeyID = EventHotKeyID(signature: Self.signature, id: id)
@@ -84,6 +123,7 @@ final class GlobalShortcutManager: @unchecked Sendable {
 
   @MainActor
   private func performAction(for id: UInt32) {
+    guard !isSuspended else { return }
     actions[id]?()
   }
 

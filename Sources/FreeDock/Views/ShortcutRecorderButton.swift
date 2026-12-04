@@ -85,10 +85,12 @@ final class ShortcutRecorderNSButton: NSButton {
   }
 
   @objc private func beginRecording() {
+    guard !isRecording else { return }
+    window?.makeFirstResponder(self)
     isRecording = true
+    NotificationCenter.default.post(name: GlobalShortcutManager.recordingBegan, object: self)
     title = "Type Shortcut…"
     setAccessibilityValue("Recording")
-    window?.makeFirstResponder(self)
     installKeyMonitor()
   }
 
@@ -106,6 +108,7 @@ final class ShortcutRecorderNSButton: NSButton {
       return
     }
     if allowsClearing,
+      Self.carbonModifiers(from: event.modifierFlags) == 0,
       [UInt16(kVK_Delete), UInt16(kVK_ForwardDelete)]
         .contains(event.keyCode)
     {
@@ -138,12 +141,16 @@ final class ShortcutRecorderNSButton: NSButton {
   }
 
   private func finishRecording() {
+    let wasRecording = isRecording
     isRecording = false
     if let keyMonitor {
       NSEvent.removeMonitor(keyMonitor)
       self.keyMonitor = nil
     }
     updateTitle()
+    if wasRecording {
+      NotificationCenter.default.post(name: GlobalShortcutManager.recordingEnded, object: self)
+    }
   }
 
   private func installKeyMonitor() {

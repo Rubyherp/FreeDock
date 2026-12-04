@@ -1,7 +1,7 @@
 import Foundation
 
 struct AppConfig: Codable, Sendable {
-  static let currentFormatVersion = 10
+  static let currentFormatVersion = 11
 
   var profiles: [DockProfile]
   var activeProfileID: UUID
@@ -148,7 +148,6 @@ struct AppConfig: Codable, Sendable {
     try container.encode(Self.currentFormatVersion, forKey: .formatVersion)
     try container.encode(profiles, forKey: .profiles)
     try container.encode(activeProfileID, forKey: .activeProfileID)
-    try container.encode(docks, forKey: .docks)
     try container.encode(recentFiles, forKey: .recentFiles)
     try container.encode(globalShortcuts, forKey: .globalShortcuts)
     try container.encode(recentApplications, forKey: .recentApplications)

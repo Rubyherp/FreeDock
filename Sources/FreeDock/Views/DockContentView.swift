@@ -22,11 +22,15 @@ struct DockContentView: View {
   @State var dropPulse = false
   @State var displayedItems: [DockItem]?
   @State var hoveredItem: UUID?
+  @State var pointerLocation: CGPoint?
+  @State var itemScreenRects: [UUID: CGRect] = [:]
   @State var dropTargetItem: UUID?
   @State var applicationFileDropTargetItem: UUID?
   @State var applicationFileDropPresentation: ApplicationFileDropPresentation?
   @State var applicationFileDropURLs: [URL]?
   @State var applicationFileDropPreflightID: UUID?
+  @State var springLoadWork: DispatchWorkItem?
+  @State var folderDropCopies = false
   @State var trailingTargeted = false
   @State var externalFileDropClaimState =
     DockExternalFileDropClaimState()
@@ -43,7 +47,10 @@ struct DockContentView: View {
   }
 
   var presentedItems: [DockItem] {
-    currentItems + dynamicApplicationItems
+    if state.isQuickLaunchPresented, let crossDockItems = state.quickLaunchItems {
+      return crossDockItems
+    }
+    return currentItems + dynamicApplicationItems
   }
 
   var resizableItemCount: Int {
@@ -106,6 +113,7 @@ struct DockContentView: View {
 
   var body: some View {
     dockLayout
+      .background(DockPointerTracker { pointerLocation = $0 })
       .transaction { transaction in
         if suspendHoverEffects { transaction.disablesAnimations = true }
       }
@@ -306,7 +314,11 @@ struct DockContentView: View {
       iconSize: iconSize, spacing: state.itemSpacing, orientation: orientation,
       availableLength: available)
     return DockShelfScrollView(
-      orientation: orientation, viewportLength: layout.viewportLength,
+      orientation: orientation,
+      viewportLength: min(
+        available,
+        layout.viewportLength
+          + (state.magnificationEnabled ? iconSize * (state.magnification - 1) * 3 : 0)),
       iconSize: iconSize, spacing: state.itemSpacing, headroom: magnificationHeadroom
     ) { content }
   }
@@ -383,7 +395,10 @@ struct DockContentView: View {
         )
       )
     } else {
-      ForEach(Array(currentItems.enumerated()), id: \.element.id) { index, item in
+      ForEach(
+        Array((state.isQuickLaunchPresented ? presentedItems : currentItems).enumerated()),
+        id: \.element.id
+      ) { index, item in
         if item.isSeparator {
           separatorCell(item)
         } else {
@@ -391,7 +406,7 @@ struct DockContentView: View {
         }
       }
 
-      if !dynamicApplicationItems.isEmpty {
+      if !state.isQuickLaunchPresented && !dynamicApplicationItems.isEmpty {
         if !currentItems.isEmpty {
           DockSeparatorView(
             orientation: orientation,
@@ -491,6 +506,8 @@ struct DockContentView: View {
       item: item,
       iconSize: iconSize,
       scale: scale(for: index, in: presentedItems),
+      tooltipMagnification: state.magnificationEnabled ? CGFloat(state.magnification) : 1,
+      onScreenRectChanged: { rect in itemScreenRects[item.id] = rect },
       onActivate: { screenRect in
         actions.onItemActivation(item, screenRect)
       },
@@ -553,8 +570,9 @@ struct DockContentView: View {
       quickLaunchResultCount: quickLaunchResults.count
     )
     .frame(
-      width: iconSize + 9,
-      height: iconSize + 11
+      width: iconSize * (orientation == .horizontal ? scale(for: index, in: presentedItems) : 1)
+        + 9,
+      height: iconSize * (orientation == .vertical ? scale(for: index, in: presentedItems) : 1) + 11
     )
     .opacity(opacity(for: item))
     .allowsHitTesting(
@@ -658,6 +676,7 @@ struct DockContentView: View {
               .isOperationInProgress,
           isRejected: applicationFileDropTargetItem == item.id
             && applicationFileDropPresentation == .rejected,
+          movesFiles: item.kind == .folder,
           onEntered: { providers in
             beginApplicationFileDropPreflight(
               providers,
@@ -710,21 +729,16 @@ struct DockContentView: View {
   func scale(for index: Int, in items: [DockItem]) -> CGFloat {
     guard !suspendHoverEffects, !state.isQuickLaunchPresented,
       state.magnificationEnabled,
-      let hoveredItem,
-      let hoveredIndex = items.firstIndex(where: { $0.id == hoveredItem })
+      let pointerLocation, items.indices.contains(index),
+      let rect = itemScreenRects[items[index].id]
     else {
       return 1.0
     }
 
-    let peak = CGFloat(state.magnification)
-    let delta = peak - 1
-
-    switch abs(index - hoveredIndex) {
-    case 0: return peak
-    case 1: return 1 + delta * 0.5
-    case 2: return 1 + delta * 0.2
-    default: return 1.0
-    }
+    let distance =
+      orientation == .horizontal ? pointerLocation.x - rect.midX : pointerLocation.y - rect.midY
+    return DockMagnification.scale(
+      distance: distance, iconSize: iconSize, peak: state.magnification)
   }
 
   func opacity(for item: DockItem) -> Double {
@@ -1046,6 +1060,7 @@ struct DockItemDropDelegate: DropDelegate {
 struct DockApplicationFileDropDelegate: DropDelegate {
   let isEnabled: Bool
   let isRejected: Bool
+  var movesFiles = false
   let onEntered: @MainActor ([NSItemProvider]) -> Void
   let onExited: @MainActor () -> Void
   let onClaim: @MainActor () -> UUID
@@ -1068,7 +1083,8 @@ struct DockApplicationFileDropDelegate: DropDelegate {
     guard canAccept(info), !isRejected else {
       return DropProposal(operation: .forbidden)
     }
-    return DropProposal(operation: .copy)
+    return DropProposal(
+      operation: movesFiles && !NSEvent.modifierFlags.contains(.option) ? .move : .copy)
   }
 
   func performDrop(info: DropInfo) -> Bool {

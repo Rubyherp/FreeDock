@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 
 extension AppDelegate {
   func reconcileDockRuntime(from previous: DockConfig, to updated: DockConfig) {
+    if previous.showDynamicApplications != updated.showDynamicApplications {
+      configureRecentApplicationTracking()
+    }
     let dockID = updated.id
     guard previous != updated else { return }
 
@@ -16,6 +19,8 @@ extension AppDelegate {
     dockStates[dockID]?.apply(updated)
     if let panel = dockPanels[dockID] {
       panel.autoHideDelay = updated.autoHideDelay
+      panel.revealDelay = updated.revealDelay
+      panel.hideInFullscreen = updated.hideInFullscreen
     }
 
     let geometryChanged =
@@ -361,6 +366,8 @@ extension AppDelegate {
 
     panel.dockOrientation = config.orientation
     panel.autoHideDelay = config.autoHideDelay
+    panel.revealDelay = config.revealDelay
+    panel.hideInFullscreen = config.hideInFullscreen
     panel.autoHideWhenDocked = config.autoHideWhenDocked
     panel.setContentView(content)
     panel.dockDelegate = self
