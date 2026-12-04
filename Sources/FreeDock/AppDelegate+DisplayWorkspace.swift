@@ -385,26 +385,11 @@ extension AppDelegate {
       return frame
     }
 
-    let visible = screen.visibleFrame
-    var snapped = frame
-
-    if abs(frame.minX - visible.minX) < snapDistance {
-      snapped.origin.x = visible.minX
-    }
-
-    if abs(frame.maxX - visible.maxX) < snapDistance {
-      snapped.origin.x = visible.maxX - frame.width
-    }
-
-    if abs(frame.minY - visible.minY) < snapDistance {
-      snapped.origin.y = visible.minY
-    }
-
-    if abs(frame.maxY - visible.maxY) < snapDistance {
-      snapped.origin.y = visible.maxY - frame.height
-    }
-
-    return snapped
+    return DockDisplayGeometry.snapped(
+      frame,
+      to: screen.visibleFrame,
+      distance: snapDistance
+    )
   }
 
   func frameDockedToNearestEdge(

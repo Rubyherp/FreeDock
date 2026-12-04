@@ -193,6 +193,31 @@ enum DockDisplayGeometry {
     return frame
   }
 
+  /// Edge snapping that can never strand the dock: a frame dragged past an edge
+  /// is pulled back inside the visible frame, so the dock always stays reachable.
+  static func snapped(
+    _ frame: CGRect,
+    to visibleFrame: CGRect,
+    distance: CGFloat
+  ) -> CGRect {
+    var snapped = frame
+
+    if abs(frame.minX - visibleFrame.minX) < distance {
+      snapped.origin.x = visibleFrame.minX
+    }
+    if abs(frame.maxX - visibleFrame.maxX) < distance {
+      snapped.origin.x = visibleFrame.maxX - frame.width
+    }
+    if abs(frame.minY - visibleFrame.minY) < distance {
+      snapped.origin.y = visibleFrame.minY
+    }
+    if abs(frame.maxY - visibleFrame.maxY) < distance {
+      snapped.origin.y = visibleFrame.maxY - frame.height
+    }
+
+    return clamped(snapped, to: visibleFrame)
+  }
+
   static func nearestEdge(
     of frame: CGRect,
     in visibleFrame: CGRect,
