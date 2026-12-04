@@ -19,6 +19,13 @@ func dockPanelScopesKeyFocusToQuickLaunch() {
 
   panel.setQuickLaunchKeyMode(true)
   #expect(panel.canBecomeKey)
+  var requestedClose = false
+  panel.onQuickLaunchClose = { requestedClose = true }
+  let closeItem = NSMenuItem(
+    title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+  #expect(panel.validateMenuItem(closeItem))
+  panel.performClose(nil)
+  #expect(requestedClose)
 
   panel.setQuickLaunchKeyMode(false)
   #expect(!panel.canBecomeKey)

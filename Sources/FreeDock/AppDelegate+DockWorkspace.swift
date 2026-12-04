@@ -365,6 +365,9 @@ extension AppDelegate {
     )
 
     panel.dockOrientation = config.orientation
+    panel.onQuickLaunchClose = { [weak self] in
+      self?.endQuickLaunch(ifDockID: dockID, reactivatePreviousApplication: true)
+    }
     panel.autoHideDelay = config.autoHideDelay
     panel.revealDelay = config.revealDelay
     panel.hideInFullscreen = config.hideInFullscreen
