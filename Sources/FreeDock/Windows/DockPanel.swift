@@ -12,6 +12,7 @@ private final class DockHostingView<Content: View>: NSHostingView<Content> {
 
 class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   let dockID: UUID
+  var onQuickLaunchClose: (() -> Void)?
   var dockOrientation: Orientation = .horizontal
   var autoHideDelay: TimeInterval = 1
   var revealDelay: TimeInterval = 0.15
@@ -64,6 +65,17 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
 
   override var canBecomeKey: Bool { quickLaunchKeyModeEnabled }
   override var canBecomeMain: Bool { false }
+
+  override func performClose(_ sender: Any?) {
+    if quickLaunchKeyModeEnabled { onQuickLaunchClose?() } else { super.performClose(sender) }
+  }
+
+  override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    if menuItem.action == #selector(NSWindow.performClose(_:)), quickLaunchKeyModeEnabled {
+      return true
+    }
+    return super.validateMenuItem(menuItem)
+  }
 
   /// The frame users expect to restore to, even while an edge-docked panel is hidden.
   var frameForPersistence: NSRect {
@@ -540,6 +552,7 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     hostingView?.isHidden = false
     hostingView?.alphaValue = 1
     dockDelegate = nil
+    onQuickLaunchClose = nil
     delegate = nil
     orderOut(nil)
     contentView = nil
