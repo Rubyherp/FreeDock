@@ -90,6 +90,14 @@ extension AppDelegate {
     newItem.submenu = newSub
     menu.addItem(newItem)
 
+    let bringOnScreenItem = NSMenuItem(
+      title: "Bring Docks On Screen",
+      action: #selector(bringDocksOnScreen),
+      keyEquivalent: ""
+    )
+    bringOnScreenItem.isEnabled = !dockPanels.isEmpty
+    menu.addItem(bringOnScreenItem)
+
     if !configManager.config.docks.isEmpty {
       menu.addItem(.separator())
       for dock in configManager.config.docks {
@@ -296,4 +304,12 @@ extension AppDelegate {
     return String(Character(scalar))
   }
 
+  /// Escape hatch for a dock that ended up off-screen (bad persisted frame,
+  /// display change, drag past an edge): pull every panel back into view.
+  @objc func bringDocksOnScreen() {
+    for panel in dockPanels.values {
+      panel.clampToVisibleFrame()
+    }
+    configManager.save()
+  }
 }
