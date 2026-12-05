@@ -123,17 +123,20 @@ struct DockItemView: View {
         : .interpolatingSpring(stiffness: 300, damping: 12),
       value: bouncing
     )
+    // Pointer-driven magnification updates every mouse move; a spring restarted
+    // on each sample reads as wobble, so track with a short ease-out instead.
     .animation(
       reduceMotion
         ? nil
-        : .spring(response: 0.25, dampingFraction: 0.7),
+        : .easeOut(duration: 0.1),
       value: scale
     )
     .offset(hoverOffset)
-    // Expand the cell along the shelf so magnified icons do not overlap.
+    // Magnification is a visual scale, never a layout change: growing the cell
+    // would move every sibling, which both stutters and shifts the dock's end.
     .frame(
-      width: iconSize * (orientation == .horizontal ? scale : 1) + 9,
-      height: iconSize * (orientation == .vertical ? scale : 1) + 11
+      width: iconSize + 9,
+      height: iconSize + 11
     )
     .overlay(alignment: orientation == .horizontal ? .bottom : .leading) {
       runningIndicator
