@@ -6,7 +6,7 @@ final class TrashMonitor: ObservableObject {
   static let shared = TrashMonitor()
 
   @Published private(set) var isEmpty = true
-  private var source: DispatchSourceFileSystemObject?
+  private var sources: [DispatchSourceFileSystemObject] = []
   private let scanQueue = DispatchQueue(label: "com.freedock.trash", qos: .utility)
   private var scanRevision = 0
 
@@ -21,51 +21,50 @@ final class TrashMonitor: ObservableObject {
       self, selector: #selector(reconnect),
       name: NSApplication.didBecomeActiveNotification, object: nil
     )
+    for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+      NSWorkspace.shared.notificationCenter.addObserver(
+        self, selector: #selector(reconnect), name: name, object: nil)
+    }
   }
 
   @objc private func reconnect() {
-    source?.cancel()
-    source = nil
+    for source in sources { source.cancel() }
+    sources.removeAll()
     startMonitoring()
     refresh()
   }
 
   private func startMonitoring() {
-    guard let url = TrashController.trashURL else { return }
-    let descriptor = open(url.path, O_EVTONLY)
-    guard descriptor >= 0 else { return }
-    let source = DispatchSource.makeFileSystemObjectSource(
-      fileDescriptor: descriptor,
-      eventMask: [.write, .delete, .rename, .revoke],
-      queue: .main
-    )
-    source.setCancelHandler { close(descriptor) }
-    source.setEventHandler { [weak self, weak source] in
-      let events = source?.data ?? []
-      Task { @MainActor [weak self] in
-        guard let self else { return }
-        if !events.intersection([.delete, .rename, .revoke]).isEmpty {
+    for url in TrashController.monitoringURLs {
+      let descriptor = open(url.path, O_EVTONLY)
+      guard descriptor >= 0 else { continue }
+      let source = DispatchSource.makeFileSystemObjectSource(
+        fileDescriptor: descriptor,
+        eventMask: [.write, .delete, .rename, .revoke],
+        queue: .main
+      )
+      source.setCancelHandler { close(descriptor) }
+      source.setEventHandler { [weak self] in
+        Task { @MainActor [weak self] in
+          guard let self else { return }
           self.reconnect()
-        } else {
-          self.refresh()
         }
       }
+      sources.append(source)
+      source.resume()
     }
-    self.source = source
-    source.resume()
   }
 
   func refresh() {
     scanRevision += 1
     let revision = scanRevision
-    let url = TrashController.trashURL
+    let urls = TrashController.trashURLs
     scanQueue.async { [weak self] in
-      let empty =
-        url.flatMap {
-          FileManager.default.enumerator(
-            at: $0, includingPropertiesForKeys: nil,
-            options: [.skipsSubdirectoryDescendants, .skipsPackageDescendants])
-        }?.nextObject() == nil
+      let empty = urls.allSatisfy { url in
+        FileManager.default.enumerator(
+          at: url, includingPropertiesForKeys: nil,
+          options: [.skipsSubdirectoryDescendants, .skipsPackageDescendants])?.nextObject() == nil
+      }
       Task { @MainActor [weak self] in
         guard let self, revision == self.scanRevision else { return }
         if self.isEmpty != empty { self.isEmpty = empty }
@@ -75,6 +74,31 @@ final class TrashMonitor: ObservableObject {
 }
 
 enum TrashController {
+  static var externalTrashURLs: [URL] {
+    externalTrashURLs(
+      volumes: FileManager.default.mountedVolumeURLs(
+        includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? [], userID: getuid())
+  }
+
+  static func externalTrashURLs(volumes: [URL], userID: uid_t) -> [URL] {
+    volumes.filter { $0.path != "/" && $0.path != "/System/Volumes/Data" }
+      .map { $0.appendingPathComponent(".Trashes/\(userID)", isDirectory: true) }
+  }
+
+  static var trashURLs: [URL] {
+    ([trashURL].compactMap { $0 } + externalTrashURLs)
+      .filter { FileManager.default.fileExists(atPath: $0.path) }
+  }
+
+  static var monitoringURLs: [URL] {
+    ([trashURL].compactMap { $0 } + externalTrashURLs).map { url in
+      var existing = url
+      while !FileManager.default.fileExists(atPath: existing.path), existing.path != "/" {
+        existing.deleteLastPathComponent()
+      }
+      return existing
+    }
+  }
   static var trashURL: URL? {
     FileManager.default.urls(
       for: .trashDirectory,
@@ -84,13 +108,12 @@ enum TrashController {
 
   static func canRecycle(_ urls: [URL]) -> Bool {
     guard !urls.isEmpty else { return false }
-    let trashPath = trashURL?.path
+    let trashPaths = trashURLs.map(\.path)
     return urls.allSatisfy {
       let path = $0.standardizedFileURL.path
       return $0.isFileURL
         && FileManager.default.fileExists(atPath: path)
-        && path != trashPath
-        && !(trashPath.map { path.hasPrefix($0 + "/") } ?? false)
+        && !trashPaths.contains { path == $0 || path.hasPrefix($0 + "/") }
     }
   }
 
@@ -111,20 +134,23 @@ enum TrashController {
   }
 
   static func emptyTrash() -> [Error] {
-    guard let trashURL,
-      let contents = try? FileManager.default.contentsOfDirectory(
-        at: trashURL,
-        includingPropertiesForKeys: nil,
-        options: []
-      )
-    else { return [] }
+    emptyTrash(in: trashURLs)
+  }
+
+  static func emptyTrash(in directories: [URL]) -> [Error] {
     var errors: [Error] = []
-    for url in contents {
+    for trashURL in directories {
       do {
-        try FileManager.default.removeItem(at: url)
-      } catch {
-        errors.append(error)
-      }
+        let contents = try FileManager.default.contentsOfDirectory(
+          at: trashURL, includingPropertiesForKeys: nil)
+        for url in contents {
+          do {
+            try FileManager.default.removeItem(at: url)
+          } catch {
+            errors.append(error)
+          }
+        }
+      } catch { errors.append(error) }
     }
     return errors
   }

@@ -86,12 +86,30 @@ struct FolderStackOptions: Codable, Equatable, Hashable, Sendable {
 
 struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
   var id: UUID
-  var path: String
+  private var storedPath: String
+  var path: String {
+    get {
+      guard !storedPath.isEmpty, let bookmarkData,
+        !FileManager.default.fileExists(atPath: storedPath)
+      else { return storedPath }
+      var stale = false
+      return
+        (try? URL(
+          resolvingBookmarkData: bookmarkData, options: [.withoutUI, .withoutMounting],
+          bookmarkDataIsStale: &stale))?.path ?? storedPath
+    }
+    set {
+      storedPath = newValue
+      bookmarkData = nil
+    }
+  }
   var label: String?
   var kind: DockItemKind
   var folderOptions: FolderStackOptions?
   var smartStackSource: SmartStackSource?
   var customIconData: Data?
+  var customIconReference: String?
+  var bookmarkData: Data?
 
   /// Source compatibility for code and configs created before typed dock items.
   var appPath: String {
@@ -115,12 +133,16 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
   ) {
     self.id = id
     self.kind = smartStackSource == nil ? kind : .folder
-    self.path =
+    self.storedPath =
       kind == .separator || kind == .trash
         || smartStackSource != nil ? "" : path
     self.label = label ?? smartStackSource?.defaultLabel
     self.smartStackSource = smartStackSource
     self.customIconData = customIconData
+    customIconReference = nil
+    bookmarkData =
+      !path.isEmpty && (kind == .document || kind == .folder) && smartStackSource == nil
+      ? try? URL(fileURLWithPath: path).bookmarkData(options: [.minimalBookmark]) : nil
     self.folderOptions =
       self.kind == .folder
       ? (folderOptions
@@ -321,6 +343,8 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
     case folderOptions
     case smartStackSource
     case customIconData
+    case customIconReference
+    case bookmarkData
     case isSeparator
   }
 
@@ -345,7 +369,7 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
       (try? container.decode(String.self, forKey: .path))
       ?? (try? container.decode(String.self, forKey: .appPath))
       ?? ""
-    path =
+    storedPath =
       kind == .separator || kind == .trash || smartStackSource != nil
       ? ""
       : decodedPath
@@ -356,6 +380,18 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
       Data.self,
       forKey: .customIconData
     )
+    customIconReference = try? container.decode(String.self, forKey: .customIconReference)
+    bookmarkData = try? container.decode(Data.self, forKey: .bookmarkData)
+    if let bookmarkData {
+      var stale = false
+      if let resolved = try? URL(
+        resolvingBookmarkData: bookmarkData, options: [.withoutUI, .withoutMounting],
+        bookmarkDataIsStale: &stale)
+      {
+        if !FileManager.default.fileExists(atPath: storedPath) { storedPath = resolved.path }
+        if stale { self.bookmarkData = try? resolved.bookmarkData(options: [.minimalBookmark]) }
+      }
+    }
 
     if kind == .folder {
       folderOptions =
@@ -372,7 +408,6 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(id, forKey: .id)
     try container.encode(path, forKey: .path)
-    try container.encode(path, forKey: .appPath)
     try container.encodeIfPresent(label, forKey: .label)
     try container.encode(kind, forKey: .kind)
     try container.encodeIfPresent(folderOptions, forKey: .folderOptions)
@@ -381,6 +416,10 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
       forKey: .smartStackSource
     )
     try container.encodeIfPresent(customIconData, forKey: .customIconData)
+    if customIconData == nil {
+      try container.encodeIfPresent(customIconReference, forKey: .customIconReference)
+    }
+    try container.encodeIfPresent(bookmarkData, forKey: .bookmarkData)
     try container.encode(isSeparator, forKey: .isSeparator)
   }
 }

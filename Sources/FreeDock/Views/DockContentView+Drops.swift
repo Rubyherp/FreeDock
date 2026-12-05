@@ -41,6 +41,8 @@ extension DockContentView {
     onto item: DockItem,
     operationID: UUID
   ) -> Bool {
+    folderDropCopies = NSEvent.modifierFlags.contains(.option)
+    springLoadWork?.cancel()
     let relevant = providers.filter {
       $0.hasItemConformingToTypeIdentifier(
         UTType.fileURL.identifier
@@ -91,6 +93,21 @@ extension DockContentView {
     _ urls: [URL],
     onto item: DockItem
   ) {
+    if let destination = FolderFileTransfer.destination(for: item) {
+      let copy = folderDropCopies
+      Task { @MainActor in
+        let errors = await Task.detached(priority: .userInitiated) {
+          FolderFileTransfer.transfer(urls, destination: destination, copy: copy)
+        }.value
+        if !errors.isEmpty {
+          let alert = NSAlert()
+          alert.messageText = "Some files could not be transferred"
+          alert.informativeText = errors.joined(separator: "\n")
+          alert.runModal()
+        }
+      }
+      return
+    }
     if item.kind == .trash {
       guard actions.onMoveFilesToTrash(urls) else {
         NSSound.beep()
@@ -162,7 +179,7 @@ extension DockContentView {
   ) -> Bool {
     !state.isQuickLaunchPresented
       && ((item.kind == .application && item.fileURL != nil)
-        || item.kind == .trash)
+        || item.kind == .trash || FolderFileTransfer.destination(for: item) != nil)
   }
 
   func beginApplicationFileDropPreflight(
@@ -180,6 +197,15 @@ extension DockContentView {
     applicationFileDropPresentation = .checking
     applicationFileDropURLs = nil
     applicationFileDropPreflightID = preflightID
+    springLoadWork?.cancel()
+    if FolderFileTransfer.destination(for: item) != nil {
+      let work = DispatchWorkItem {
+        guard applicationFileDropTargetItem == item.id else { return }
+        actions.onItemActivation(item, NSRect(origin: NSEvent.mouseLocation, size: .zero))
+      }
+      springLoadWork = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
     externalFileDropClaimState.applicationTargetEntered(
       itemID: item.id
     )
@@ -221,7 +247,11 @@ extension DockContentView {
       }
 
       applicationFileDropURLs = result.urls
-      if item.kind == .trash {
+      if let destination = FolderFileTransfer.destination(for: item) {
+        setApplicationFileDropPresentation(
+          FolderFileTransfer.validate(result.urls, destination: destination) ? .open : .rejected,
+          for: item, itemCount: result.urls.count)
+      } else if item.kind == .trash {
         setApplicationFileDropPresentation(
           actions.onCanMoveFilesToTrash(result.urls)
             ? .trash
@@ -273,7 +303,9 @@ extension DockContentView {
       return
     case .open:
       announcement =
-        "\(applicationName) can open \(count) \(noun)."
+        item.kind == .folder
+        ? "Move \(count) \(noun) into \(applicationName). Hold Option to copy."
+        : "\(applicationName) can open \(count) \(noun)."
     case .pin:
       announcement =
         "Add \(count) \(noun) to \(state.name)."
@@ -312,6 +344,8 @@ extension DockContentView {
   }
 
   func clearApplicationFileDropPresentation() {
+    springLoadWork?.cancel()
+    springLoadWork = nil
     applicationFileDropTargetItem = nil
     applicationFileDropPresentation = nil
     applicationFileDropURLs = nil

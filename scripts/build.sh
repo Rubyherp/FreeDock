@@ -14,8 +14,8 @@ echo "==> Building FreeDock..."
 cd "$PROJECT_DIR"
 
 if [ "${1:-}" = "--release" ]; then
-    swift build -c release
-    BINARY="$BUILD_DIR/release/$APP_NAME"
+    swift build -c release --arch arm64 --arch x86_64
+    BINARY="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
 else
     swift build
     BINARY="$BUILD_DIR/debug/$APP_NAME"
@@ -51,6 +51,12 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>12.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
     <key>CFBundleExecutable</key>
     <string>$APP_NAME</string>
     <key>CFBundleIdentifier</key>

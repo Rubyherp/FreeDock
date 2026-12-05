@@ -12,8 +12,19 @@ private final class DockHostingView<Content: View>: NSHostingView<Content> {
 
 class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   let dockID: UUID
+  var onQuickLaunchClose: (() -> Void)?
   var dockOrientation: Orientation = .horizontal
   var autoHideDelay: TimeInterval = 1
+  var revealDelay: TimeInterval = 0.15
+  var hideInFullscreen = false {
+    didSet {
+      collectionBehavior =
+        hideInFullscreen ? [.canJoinAllSpaces] : [.canJoinAllSpaces, .fullScreenAuxiliary]
+    }
+  }
+  private var edgeMouseMonitor: Any?
+  private var localEdgeMouseMonitor: Any?
+  private var delayedReveal: DispatchWorkItem?
   var allowedAutoHideEdges = Set(DockScreenEdge.allCases)
   var autoHideWhenDocked = true {
     didSet {
@@ -55,6 +66,17 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   override var canBecomeKey: Bool { quickLaunchKeyModeEnabled }
   override var canBecomeMain: Bool { false }
 
+  override func performClose(_ sender: Any?) {
+    if quickLaunchKeyModeEnabled { onQuickLaunchClose?() } else { super.performClose(sender) }
+  }
+
+  override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    if menuItem.action == #selector(NSWindow.performClose(_:)), quickLaunchKeyModeEnabled {
+      return true
+    }
+    return super.validateMenuItem(menuItem)
+  }
+
   /// The frame users expect to restore to, even while an edge-docked panel is hidden.
   var frameForPersistence: NSRect {
     shownFrame ?? frame
@@ -89,6 +111,7 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     isFloatingPanel = true
     becomesKeyOnlyIfNeeded = true
     hidesOnDeactivate = false
+    acceptsMouseMovedEvents = true
     level = .floating
     isOpaque = false
     backgroundColor = .clear
@@ -96,6 +119,16 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     // the transparent magnification headroom as a second, rectangular border.
     hasShadow = false
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    edgeMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged])
+    { [weak self] _ in
+      MainActor.assumeIsolated { self?.trackHiddenEdge() }
+    }
+    localEdgeMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [
+      .mouseMoved, .leftMouseDragged,
+    ]) { [weak self] event in
+      self?.trackHiddenEdge()
+      return event
+    }
     isMovableByWindowBackground = false
     titleVisibility = .hidden
     titlebarAppearsTransparent = true
@@ -278,6 +311,7 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
       self.revealCompletionWorkItem = nil
       self.isAutoHideRevealInProgress = false
       self.isAutoHidden = true
+      self.ignoresMouseEvents = true
       self.dockContainer?.showRevealIndicator(at: self.revealEdge(for: edge))
       self.hostingView?.alphaValue = 0
       self.hostingView?.isHidden = true
@@ -316,6 +350,9 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     guard isAutoHidden, let restingFrame = shownFrame else { return }
 
     isAutoHidden = false
+    ignoresMouseEvents = false
+    delayedReveal?.cancel()
+    delayedReveal = nil
     isAutoHideRevealInProgress = true
     revealCompletionWorkItem?.cancel()
     hostingView?.isHidden = false
@@ -350,6 +387,9 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
 
   func revealImmediately() {
     hideWorkItem?.cancel()
+    ignoresMouseEvents = false
+    delayedReveal?.cancel()
+    delayedReveal = nil
     guard isAutoHidden || isAutoHideRevealInProgress,
       let restingFrame = shownFrame
     else { return }
@@ -362,6 +402,33 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     hostingView?.alphaValue = 1
     dockContainer?.hideRevealIndicator()
     setFrame(restingFrame, display: true)
+  }
+
+  private func trackHiddenEdge() {
+    guard isAutoHidden, let edge = autoHideEdge, let visible = activeScreen?.visibleFrame,
+      let resting = shownFrame
+    else { return }
+    let point = NSEvent.mouseLocation
+    let alongShelf =
+      dockOrientation == .horizontal
+      ? (resting.minX...resting.maxX).contains(point.x)
+      : (resting.minY...resting.maxY).contains(point.y)
+    let atEdge: Bool
+    switch edge {
+    case .left: atEdge = abs(point.x - visible.minX) <= 2
+    case .right: atEdge = abs(point.x - visible.maxX) <= 2
+    case .top: atEdge = abs(point.y - visible.maxY) <= 2
+    case .bottom: atEdge = abs(point.y - visible.minY) <= 2
+    }
+    guard alongShelf && atEdge else {
+      delayedReveal?.cancel()
+      delayedReveal = nil
+      return
+    }
+    guard delayedReveal == nil else { return }
+    let work = DispatchWorkItem { [weak self] in self?.cancelAutoHide() }
+    delayedReveal = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, revealDelay), execute: work)
   }
 
   /// Keeps the dock visible while a child interaction, such as a folder stack,
@@ -453,6 +520,11 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   }
 
   func tearDown() {
+    delayedReveal?.cancel()
+    if let edgeMouseMonitor { NSEvent.removeMonitor(edgeMouseMonitor) }
+    if let localEdgeMouseMonitor { NSEvent.removeMonitor(localEdgeMouseMonitor) }
+    edgeMouseMonitor = nil
+    localEdgeMouseMonitor = nil
     hideWorkItem?.cancel()
     revealCompletionWorkItem?.cancel()
     moveCompletionWorkItem?.cancel()
@@ -480,6 +552,7 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     hostingView?.isHidden = false
     hostingView?.alphaValue = 1
     dockDelegate = nil
+    onQuickLaunchClose = nil
     delegate = nil
     orderOut(nil)
     contentView = nil

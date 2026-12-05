@@ -129,11 +129,19 @@ final class WindowPreviewPanelController {
   private var target: Target?
   private weak var sourceDock: DockPanel?
   private var windows: [DockApplicationWindow] = []
-  private var thumbnails: [DockApplicationWindow.ID: NSImage] = [:]
-  private var thumbnailLoadingIDs =
-    Set<DockApplicationWindow.ID>()
-  private var thumbnailUnavailableIDs =
-    Set<DockApplicationWindow.ID>()
+  private let thumbnailModel = WindowPreviewThumbnailModel()
+  private var thumbnails: [DockApplicationWindow.ID: NSImage] {
+    get { thumbnailModel.images }
+    set { thumbnailModel.images = newValue }
+  }
+  private var thumbnailLoadingIDs: Set<DockApplicationWindow.ID> {
+    get { thumbnailModel.loading }
+    set { thumbnailModel.loading = newValue }
+  }
+  private var thumbnailUnavailableIDs: Set<DockApplicationWindow.ID> {
+    get { thumbnailModel.unavailable }
+    set { thumbnailModel.unavailable = newValue }
+  }
   private var openWorkItem: DispatchWorkItem?
   private var closeWorkItem: DispatchWorkItem?
   private var refreshTask: Task<Void, Never>?
@@ -569,16 +577,23 @@ final class WindowPreviewPanelController {
       applicationName: target.applicationName,
       applicationIcon: target.applicationIcon,
       windows: windows,
-      thumbnails: thumbnails,
-      thumbnailLoadingIDs: thumbnailLoadingIDs,
-      thumbnailUnavailableIDs:
-        thumbnailUnavailableIDs,
+      thumbnailModel: thumbnailModel,
       isThumbnailCaptureEnabled:
         applicationWindows.isScreenCaptureTrusted,
       keyboardSelectedWindowID:
         visibleKeyboardSelectionID,
       onWindowSelected: { [weak self] windowID in
         self?.selectWindow(windowID)
+      },
+      onWindowAction: { [weak self] windowID, minimize in
+        guard let self else { return }
+        Task { @MainActor in
+          if !(await self.applicationWindows.performWindowAction(id: windowID, minimize: minimize))
+          {
+            NSSound.beep()
+          }
+          self.scheduleRefresh()
+        }
       },
       onEnableWindowThumbnails: { [weak self] in
         self?.enableWindowThumbnails()
@@ -654,48 +669,55 @@ final class WindowPreviewPanelController {
     }
     thumbnailTask = Task { @MainActor [weak self] in
       guard let self else { return }
-      for window in requestedWindows {
+      // Finish the first visible row before scheduling the remaining cards.
+      for start in stride(from: 0, to: requestedWindows.count, by: 3) {
         guard !Task.isCancelled,
           self.hoverState.session?.id == sessionID,
           self.target?.itemID == target.itemID
         else {
           return
         }
-        let thumbnail =
-          await self.applicationWindows.thumbnail(
-            for: window,
-            maximumPixelSize: CGSize(
-              width: 332,
-              height: 192
-            )
-          )
+        let batch = Array(requestedWindows[start..<min(start + 3, requestedWindows.count)])
+        let controller = self.applicationWindows
+        await withTaskGroup(of: PreviewThumbnailResult.self) { group in
+          for window in batch {
+            group.addTask {
+              await Self.captureThumbnail(window, controller: controller)
+            }
+          }
+          for await result in group {
+            guard !Task.isCancelled, self.hoverState.session?.id == sessionID,
+              self.target?.itemID == target.itemID
+            else {
+              group.cancelAll()
+              return
+            }
+            self.thumbnailLoadingIDs.remove(result.id)
+            if let image = result.image {
+              self.thumbnails[result.id] = image
+              self.thumbnailUnavailableIDs.remove(result.id)
+            } else {
+              self.thumbnailUnavailableIDs.insert(result.id)
+            }
+          }
+        }
         guard !Task.isCancelled,
           self.hoverState.session?.id == sessionID,
           self.target?.itemID == target.itemID
         else {
           return
         }
-        self.thumbnailLoadingIDs.remove(window.id)
-        if let thumbnail {
-          self.thumbnails[window.id] = thumbnail
-          self.thumbnailUnavailableIDs.remove(
-            window.id
-          )
-        } else {
-          self.thumbnails.removeValue(
-            forKey: window.id
-          )
-          self.thumbnailUnavailableIDs.insert(
-            window.id
-          )
-        }
-        self.configurePanelContent(
-          target: target,
-          sessionID: sessionID
-        )
       }
       self.thumbnailTask = nil
     }
+  }
+
+  private static func captureThumbnail(
+    _ window: DockApplicationWindow, controller: DockApplicationWindowController
+  ) async -> PreviewThumbnailResult {
+    let image = await controller.thumbnail(
+      for: window, maximumPixelSize: CGSize(width: 332, height: 192))
+    return PreviewThumbnailResult(id: window.id, image: image)
   }
 
   private func panelHoverChanged(
@@ -1012,6 +1034,11 @@ final class WindowPreviewPanelController {
       self.globalEventMonitor = nil
     }
   }
+}
+
+private struct PreviewThumbnailResult: @unchecked Sendable {
+  let id: DockApplicationWindow.ID
+  let image: NSImage?
 }
 
 private final class WindowPreviewHostingView<Content: View>:

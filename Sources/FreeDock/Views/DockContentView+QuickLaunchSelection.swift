@@ -32,7 +32,7 @@ extension DockContentView {
     var selection = QuickLaunchSelection()
     selection.reconcile(
       with: QuickLaunchSearch.results(
-        in: currentItems,
+        in: presentedItems,
         matching: ""
       ))
     quickLaunchSelection = selection

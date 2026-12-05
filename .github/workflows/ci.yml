@@ -87,3 +87,5 @@ jobs:
         run: |
           plutil -lint build/FreeDock.app/Contents/Info.plist
           codesign --verify --deep --strict build/FreeDock.app
+          lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch arm64
+          lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch x86_64

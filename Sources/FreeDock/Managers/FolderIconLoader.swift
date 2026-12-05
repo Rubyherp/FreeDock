@@ -1,36 +1,51 @@
 import AppKit
+import QuickLookThumbnailing
 
-/// A cached folder icon, boxed so it can cross the loader's utility queue.
-/// Icons produced here are fully realised bitmaps: they are never mutated or
-/// resized off the main thread (callers size them with SwiftUI), which is the
-/// invariant behind the unchecked conformance.
+/// Immutable icon artwork returned to asynchronous folder loading tasks.
 struct FolderIcon: @unchecked Sendable {
   let image: NSImage
 }
 
-/// Icon lookup and caching stay on one utility queue: the queue owns the cache,
-/// and the returned box is the only value that crosses back to the main actor.
-final class FolderIconLoader: @unchecked Sendable {
+/// Quick Look generates artwork asynchronously. AppKit image creation and the
+/// fallback file-type icon lookup remain on the main actor.
+@MainActor
+final class FolderIconLoader {
   static let shared = FolderIconLoader()
-  private let queue = DispatchQueue(
-    label: "com.freedock.folder-icons",
-    qos: .utility
-  )
-  private let cache = NSCache<NSURL, NSImage>()
+  private let cache = NSCache<NSString, NSImage>()
 
   private init() { cache.countLimit = 512 }
 
   func load(_ url: URL) async -> FolderIcon {
-    await withCheckedContinuation { continuation in
-      queue.async { [self] in
-        if let image = cache.object(forKey: url as NSURL) {
-          continuation.resume(returning: FolderIcon(image: image))
-          return
+    let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+    let key =
+      "\(url.path)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)|\(values?.fileSize ?? 0)"
+      as NSString
+    if let image = cache.object(forKey: key) { return FolderIcon(image: image) }
+    let request = QLThumbnailGenerator.Request(
+      fileAt: url, size: CGSize(width: 96, height: 96), scale: 2, representationTypes: .all)
+    let cancellation = ThumbnailCancellation(request)
+    let bitmap: CGImage? = await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
+          continuation.resume(returning: representation?.cgImage)
         }
-        let image = NSWorkspace.shared.icon(forFile: url.path)
-        cache.setObject(image, forKey: url as NSURL)
-        continuation.resume(returning: FolderIcon(image: image))
       }
+    } onCancel: {
+      Task { @MainActor in cancellation.cancel() }
     }
+    let image =
+      bitmap.map { NSImage(cgImage: $0, size: NSSize(width: 96, height: 96)) }
+      ?? NSWorkspace.shared.icon(forFile: url.path)
+    if !Task.isCancelled { cache.setObject(image, forKey: key) }
+    return FolderIcon(image: image)
   }
+}
+
+/// The older SDK's Quick Look request is not Sendable. Keep request ownership
+/// and cancellation on the main actor, including when a loader task is cancelled.
+@MainActor
+private final class ThumbnailCancellation {
+  let request: QLThumbnailGenerator.Request
+  init(_ request: QLThumbnailGenerator.Request) { self.request = request }
+  func cancel() { QLThumbnailGenerator.shared.cancel(request) }
 }

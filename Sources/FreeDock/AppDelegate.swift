@@ -29,6 +29,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   var registeredShortcutSettings: GlobalShortcutSettings?
   var shortcutRegistrationWarnings: [String: String] = [:]
   var observesProfileAutomation = false
+  var displayAutomationFallback: (profileID: UUID, triggeredProfileID: UUID)?
+  var isActivatingDisplayAutomation = false
   var runtimeDisplayStates: [UUID: RuntimeDisplayState] = [:]
   var folderStackController: FolderStackPanelController?
   let windowPreviewController =
@@ -177,14 +179,45 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     rebuildMenu()
   }
 
+  @objc func undo(_ sender: Any?) { performUndo() }
+
+  @objc func redo(_ sender: Any?) { performRedo() }
+
+  @objc func performRedo() {
+    actionUndoManager.redo()
+    rebuildMenu()
+  }
+
   func registerUndo(
     _ actionName: String,
-    action: @escaping (AppDelegate) -> Void
+    action: @escaping @MainActor @Sendable (AppDelegate) -> Void
   ) {
     actionUndoManager.registerUndo(withTarget: self) { target in
-      action(target)
+      MainActor.assumeIsolated {
+        let inverse = target.configManager.config
+        target.actionUndoManager.disableUndoRegistration()
+        action(target)
+        target.actionUndoManager.enableUndoRegistration()
+        target.registerConfigRestore(actionName, snapshot: inverse)
+      }
     }
     actionUndoManager.setActionName(actionName)
+  }
+
+  private func registerConfigRestore(_ name: String, snapshot: AppConfig) {
+    actionUndoManager.registerUndo(withTarget: self) { target in
+      MainActor.assumeIsolated {
+        let inverse = target.configManager.config
+        target.closeAllDockPanels()
+        target.configManager.config = snapshot
+        target.configureRecentApplicationTracking()
+        target.restoreDocks()
+        target.configManager.save()
+        target.rebuildMenu()
+        target.registerConfigRestore(name, snapshot: inverse)
+      }
+    }
+    actionUndoManager.setActionName(name)
   }
 
   func presentOnboarding() {
@@ -412,6 +445,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       confirmAndClearRecentFiles()
     case .importSystemDockApps(let dockID):
       confirmAndImportSystemDockApps(into: dockID)
+    case .importSystemDockFolders(let dockID):
+      do {
+        let urls = try SystemDockImporter.loadPinnedFolders()
+        guard let dock = configManager.config.docks.first(where: { $0.id == dockID }) else {
+          return
+        }
+        let plan = DockItemPlanner.planAdding(urls: urls, to: dock.items)
+        replaceDockItems(plan.items, for: dockID)
+      } catch { showConfigurationFileError(title: "Couldn’t Import Dock Folders", error: error) }
+    case .replaceItems(let dockID, let items):
+      if let previous = configManager.config.docks.first(where: { $0.id == dockID })?.items {
+        if Set(previous.map(\.id)).isSubset(of: Set(items.map(\.id))) {
+          registerUndo("Edit Dock Items") { target in target.replaceDockItems(previous, for: dockID)
+          }
+        }
+        replaceDockItems(items, for: dockID)
+      }
+      return
     case .resetDockSettings(let dockID):
       confirmAndResetDockSettings(dockID)
     case .copyDockSettingsToAll(let dockID):
@@ -472,12 +523,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func configureRecentApplicationTracking() {
+    RunningAppMonitor.shared.tracksRecentApplications = configManager.config.docks.contains {
+      $0.showDynamicApplications
+    }
     RunningAppMonitor.shared.configureRecentApplications(
       configManager.config.recentApplications
     ) { [weak self] records in
       guard let self else { return }
       self.configManager.config.recentApplications = records
-      self.configManager.save()
+      self.configManager.saveHistory()
     }
   }
 

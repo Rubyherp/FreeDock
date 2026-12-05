@@ -17,6 +17,7 @@ final class ConfigManager {
   private let backupPaths: [URL]
   private let writer: ConfigDiskWriter
   private var pendingSave: Task<Void, Never>?
+  private var pendingHistorySave: Task<Void, Never>?
   private var saveRevision: UInt64 = 0
 
   var config: AppConfig
@@ -32,7 +33,7 @@ final class ConfigManager {
     if let loaded = candidates.lazy.compactMap({ url, source in
       Self.decodeConfig(at: url).map { ($0, source) }
     }).first {
-      config = loaded.0
+      config = ConfigLocalStorage.hydrate(loaded.0, at: configPath)
       loadSource = loaded.1
       loadedFromDisk = true
     } else {
@@ -43,7 +44,16 @@ final class ConfigManager {
   }
 
   nonisolated static func load(from path: URL) -> AppConfig {
-    decodeConfig(at: path) ?? AppConfig()
+    ConfigLocalStorage.hydrate(decodeConfig(at: path) ?? AppConfig(), at: path)
+  }
+
+  func saveHistory() {
+    saveRevision += 1
+    let revision = saveRevision
+    let history = DockHistory(
+      recentApplications: config.recentApplications, recentFiles: config.recentFiles)
+    let writer = writer
+    pendingHistorySave = Task.detached { await writer.saveHistory(history, revision: revision) }
   }
 
   var hasRecoverableBackup: Bool {
@@ -88,9 +98,11 @@ final class ConfigManager {
     let previous = pendingSave
     let snapshot = config
     let writer = writer
+    let pendingHistory = pendingHistorySave
     let completion = DispatchSemaphore(value: 0)
     Task.detached {
       await previous?.value
+      await pendingHistory?.value
       await writer.save(snapshot, revision: revision)
       completion.signal()
     }
@@ -106,13 +118,16 @@ final class ConfigManager {
       paths.lazy.compactMap { Self.decodeConfig(at: $0) }.first
     }.value
     guard let restored else { return false }
-    config = restored
+    config = ConfigLocalStorage.hydrate(restored, at: configPath)
     saveNow()
     await pendingSave?.value
     return true
   }
 
-  func waitForPendingSave() async { await pendingSave?.value }
+  func waitForPendingSave() async {
+    await pendingSave?.value
+    await pendingHistorySave?.value
+  }
 
   nonisolated private static func decodeConfig(at url: URL) -> AppConfig? {
     guard let data = try? Data(contentsOf: url) else { return nil }
@@ -134,6 +149,7 @@ actor ConfigDiskWriter {
   let backupPaths: [URL]
   private var lastValidData: Data?
   private var latestRevision: UInt64 = 0
+  private var latestHistoryRevision: UInt64 = 0
 
   init(configPath: URL, backupPaths: [URL]) {
     self.configPath = configPath
@@ -146,12 +162,16 @@ actor ConfigDiskWriter {
     let performanceInterval = PerformanceTrace.begin("ConfigSave")
     defer { PerformanceTrace.end(performanceInterval) }
     do {
-      let data = try ConfigFileCodec.encode(config)
+      saveHistory(
+        DockHistory(recentApplications: config.recentApplications, recentFiles: config.recentFiles),
+        revision: revision)
+      let data = try ConfigFileCodec.encode(ConfigLocalStorage.externalized(config, at: configPath))
       try FileManager.default.createDirectory(
         at: configPath.deletingLastPathComponent(),
         withIntermediateDirectories: true
       )
       let existing = try? Data(contentsOf: configPath)
+      guard existing != data else { return }
       // Decode only when the primary changed outside this writer. This
       // preserves corruption recovery without repeatedly decoding our own writes.
       if let existing,
@@ -167,6 +187,16 @@ actor ConfigDiskWriter {
         "[FreeDock] Config save error: %{public}@",
         error.localizedDescription
       )
+    }
+  }
+
+  func saveHistory(_ history: DockHistory, revision: UInt64) {
+    guard revision > latestHistoryRevision else { return }
+    do {
+      try ConfigLocalStorage.writeHistory(history, for: configPath)
+      latestHistoryRevision = revision
+    } catch {
+      os_log(.error, "[FreeDock] History save error: %{public}@", error.localizedDescription)
     }
   }
 

@@ -33,16 +33,25 @@ enum WindowPreviewThumbnailState: Equatable, Sendable {
   }
 }
 
+@MainActor
+final class WindowPreviewThumbnailModel: ObservableObject {
+  @Published var images: [DockApplicationWindow.ID: NSImage] = [:]
+  @Published var loading: Set<DockApplicationWindow.ID> = []
+  @Published var unavailable: Set<DockApplicationWindow.ID> = []
+}
+
 struct WindowPreviewView: View {
   let applicationName: String
   let applicationIcon: NSImage
   let windows: [DockApplicationWindow]
-  let thumbnails: [DockApplicationWindow.ID: NSImage]
-  let thumbnailLoadingIDs: Set<DockApplicationWindow.ID>
-  let thumbnailUnavailableIDs: Set<DockApplicationWindow.ID>
+  @ObservedObject var thumbnailModel: WindowPreviewThumbnailModel
+  private var thumbnails: [DockApplicationWindow.ID: NSImage] { thumbnailModel.images }
+  private var thumbnailLoadingIDs: Set<DockApplicationWindow.ID> { thumbnailModel.loading }
+  private var thumbnailUnavailableIDs: Set<DockApplicationWindow.ID> { thumbnailModel.unavailable }
   let isThumbnailCaptureEnabled: Bool
   let keyboardSelectedWindowID: DockApplicationWindow.ID?
   let onWindowSelected: (DockApplicationWindow.ID) -> Void
+  var onWindowAction: (DockApplicationWindow.ID, Bool) -> Void = { _, _ in }
   let onEnableWindowThumbnails: () -> Void
   let onHoverChanged: (Bool) -> Void
   let onClose: () -> Void
@@ -51,6 +60,7 @@ struct WindowPreviewView: View {
   private var reduceTransparency
   @Environment(\.accessibilityReduceMotion)
   private var reduceMotion
+  @State private var hoveredWindowID: DockApplicationWindow.ID?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 9) {
@@ -282,6 +292,32 @@ struct WindowPreviewView: View {
     .buttonStyle(.plain)
     .focusable(false)
     .help(windowHelp(window))
+    .onHover { hoveredWindowID = $0 ? window.id : nil }
+    .overlay(alignment: .topTrailing) {
+      if hoveredWindowID == window.id, window.canFocusExactly {
+        HStack(spacing: 4) {
+          Button {
+            onWindowAction(window.id, true)
+          } label: {
+            Image(systemName: "minus.circle.fill")
+          }
+          .help("Minimize window").accessibilityLabel("Minimize \(window.title)")
+          Button {
+            onWindowAction(window.id, false)
+          } label: {
+            Image(systemName: "xmark.circle.fill")
+          }
+          .help("Close window").accessibilityLabel("Close \(window.title)")
+        }
+        .buttonStyle(.plain).padding(8)
+        .background(.regularMaterial, in: Capsule())
+      }
+    }
+    .overlay(
+      MiddleClickTarget {
+        if window.canFocusExactly { onWindowAction(window.id, false) }
+      }
+    )
     .accessibilityLabel(window.title)
     .accessibilityValue(windowAccessibilityValue(window))
     .accessibilityHint(windowAccessibilityHint(window))
@@ -523,6 +559,25 @@ struct WindowPreviewView: View {
       Color(nsColor: .windowBackgroundColor)
     } else {
       Rectangle().fill(.ultraThinMaterial)
+    }
+  }
+}
+
+private struct MiddleClickTarget: NSViewRepresentable {
+  var action: () -> Void
+  func makeNSView(context: Context) -> Target { Target() }
+  func updateNSView(_ view: Target, context: Context) { view.action = action }
+  final class Target: NSView {
+    var action: () -> Void = {}
+    override func hitTest(_ point: NSPoint) -> NSView? {
+      guard NSApp.currentEvent?.type == .otherMouseDown,
+        NSApp.currentEvent?.buttonNumber == 2, bounds.contains(point)
+      else { return nil }
+      return self
+    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func otherMouseDown(with event: NSEvent) {
+      if event.buttonNumber == 2 { action() } else { super.otherMouseDown(with: event) }
     }
   }
 }

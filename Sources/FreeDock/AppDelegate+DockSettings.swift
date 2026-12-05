@@ -301,7 +301,7 @@ extension AppDelegate {
       .itemSpacing, .appearance, .surfaceOpacity, .blurStyle,
       .cornerRadius, .shadowStrength, .showRunningIndicators,
       .showDynamicApplications, .dynamicApplicationLimit,
-      .autoHideDelay:
+      .autoHideDelay, .revealDelay, .hideInFullscreen, .quickLaunchAllDocks:
       break
     }
   }
