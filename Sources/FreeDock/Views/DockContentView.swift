@@ -323,6 +323,12 @@ struct DockContentView: View {
       viewportLength: layout.viewportLength,
       iconSize: iconSize, spacing: state.itemSpacing, headroom: magnificationHeadroom
     ) { content }
+    // The shelf viewport is the largest surface in the dock, so it must accept
+    // Finder drops itself; item cells keep their own, more specific targets.
+    .onDrop(
+      of: [Self.dockItemType, .fileURL],
+      delegate: appendDropDelegate(isTargeted: $isTargeted)
+    )
   }
 
   @ViewBuilder
@@ -484,10 +490,15 @@ struct DockContentView: View {
         dragProvider(for: item)
       }
       .onDrop(
-        of: [Self.dockItemType],
-        delegate: itemDropDelegate(
-          destination: .item(item.id),
-          isTargeted: dropTargetBinding(for: item.id)
+        of: [Self.dockItemType, .fileURL],
+        delegate: DockShelfDropDelegate(
+          isEnabled: !state.isQuickLaunchPresented,
+          isTargeted: dropTargetBinding(for: item.id),
+          itemDelegate: itemDropDelegate(
+            destination: .item(item.id),
+            isTargeted: dropTargetBinding(for: item.id)
+          ),
+          onFileDrop: handleFileDrop
         )
       )
   }
