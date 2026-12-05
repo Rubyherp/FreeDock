@@ -57,6 +57,24 @@ extension AppDelegate {
     }
   }
 
+  /// Adds apps dropped anywhere on a dock panel, including the areas SwiftUI
+  /// does not own.
+  @discardableResult
+  func addDroppedApplications(_ urls: [URL], to dockID: UUID) -> Bool {
+    guard
+      let dock = configManager.config.docks.first(where: { $0.id == dockID })
+    else {
+      return false
+    }
+    let plan = DockItemPlanner.planAdding(urls: urls, to: dock.items)
+    guard plan.addedCount > 0 else {
+      NSSound.beep()
+      return false
+    }
+    replaceDockItems(plan.items, for: dockID)
+    return true
+  }
+
   func addSmartStack(
     _ source: SmartStackSource,
     to dockID: UUID
