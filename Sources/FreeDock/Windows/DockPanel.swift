@@ -254,19 +254,37 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
         display: true
       )
     } else {
-      setFrame(anchoredFrame, display: true)
+      // Growing the dock near an edge must not push it past that edge.
+      let target =
+        activeScreen.map {
+          DockDisplayGeometry.clamped(anchoredFrame, to: $0.visibleFrame)
+        } ?? anchoredFrame
+      setFrame(target, display: true)
       if shownFrame != nil {
-        shownFrame = anchoredFrame
+        shownFrame = target
       }
     }
   }
 
-  /// Prevent docks from landing off-screen (e.g., after monitor disconnect)
+  /// Prevent docks from landing off-screen (e.g., after monitor disconnect or a
+  /// drag past the screen edge). Hidden docks keep their hidden edge, but the
+  /// frame they reveal to is clamped too, so they stay reachable.
   func clampToVisibleFrame(on preferredScreen: NSScreen? = nil) {
     guard let screen = preferredScreen ?? activeScreen ?? NSScreen.screens.first else {
       return
     }
     let vf = screen.visibleFrame
+
+    if isAutoHidden, let restingFrame = shownFrame, let edge = autoHideEdge {
+      let clampedResting = DockDisplayGeometry.clamped(restingFrame, to: vf)
+      shownFrame = clampedResting
+      setFrame(
+        DockDisplayGeometry.hiddenFrame(clampedResting, at: edge, in: vf),
+        display: true
+      )
+      return
+    }
+
     setFrame(DockDisplayGeometry.clamped(frame, to: vf), display: true)
     updateAutoHideEdge()
   }

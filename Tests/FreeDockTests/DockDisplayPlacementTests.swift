@@ -428,3 +428,34 @@ func temporaryClampingPreservesDurableCenter() {
     ) < 0.001
   )
 }
+
+@Test("Dragging past an edge pulls the dock back onto the screen")
+func snappingKeepsDockOnScreen() {
+  let visible = CGRect(x: 0, y: 25, width: 1728, height: 1080)
+  let dock = CGRect(x: 0, y: 25, width: 420, height: 86)
+
+  let pastRight = CGRect(x: visible.maxX - 120, y: 25, width: 420, height: 86)
+  let clampedRight = DockDisplayGeometry.snapped(pastRight, to: visible, distance: 15)
+  #expect(clampedRight.maxX == visible.maxX)
+  #expect(clampedRight.origin.y == pastRight.origin.y)
+
+  let pastBottom = CGRect(x: 300, y: visible.minY - 200, width: 420, height: 86)
+  let clampedBottom = DockDisplayGeometry.snapped(pastBottom, to: visible, distance: 15)
+  #expect(clampedBottom.minY == visible.minY)
+  #expect(clampedBottom.origin.x == pastBottom.origin.x)
+
+  let pastLeft = CGRect(x: visible.minX - 500, y: 25, width: 420, height: 86)
+  #expect(
+    DockDisplayGeometry.snapped(pastLeft, to: visible, distance: 15).minX == visible.minX
+  )
+}
+
+@Test("Snapping still lands flush on an edge and leaves mid-screen frames alone")
+func snappingKeepsEdgeSnap() {
+  let visible = CGRect(x: 0, y: 25, width: 1728, height: 1080)
+  let nearLeft = CGRect(x: visible.minX + 6, y: 25, width: 420, height: 86)
+  #expect(DockDisplayGeometry.snapped(nearLeft, to: visible, distance: 15).minX == visible.minX)
+
+  let floating = CGRect(x: 600, y: 500, width: 420, height: 86)
+  #expect(DockDisplayGeometry.snapped(floating, to: visible, distance: 15) == floating)
+}
