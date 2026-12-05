@@ -2,6 +2,17 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension DockContentView {
+  /// The trailing "+" area and an empty dock are where users aim to add an app,
+  /// so they must accept Finder drops as well as internal item moves.
+  func appendDropDelegate(isTargeted: Binding<Bool>) -> DockShelfDropDelegate {
+    DockShelfDropDelegate(
+      isEnabled: !state.isQuickLaunchPresented,
+      isTargeted: isTargeted,
+      itemDelegate: itemDropDelegate(destination: .trailing, isTargeted: isTargeted),
+      onFileDrop: handleFileDrop
+    )
+  }
+
   func handleFileDrop(_ providers: [NSItemProvider]) -> Bool {
     if externalFileDropClaimState.shouldSuppressParentPinDrop {
       return true
