@@ -32,6 +32,7 @@ struct DockContentView: View {
   @State var springLoadWork: DispatchWorkItem?
   @State var folderDropCopies = false
   @State var trailingTargeted = false
+  @State var panelFileDropTargeted = false
   @State var externalFileDropClaimState =
     DockExternalFileDropClaimState()
   @State var externalFileDropInteractionToken: UUID?
@@ -168,6 +169,9 @@ struct DockContentView: View {
         updateExternalFileDropTargeting(targeted)
       }
       .onAppear {
+        panel.externalFileDropTargetingChanged = { targeted in
+          panelFileDropTargeted = targeted
+        }
         visibleScreenSize = (panel.screen ?? NSScreen.main)?.visibleFrame.size ?? visibleScreenSize
         displayedItems = items
         refreshDynamicApplications(pinnedItems: items)
@@ -951,7 +955,7 @@ struct DockContentView: View {
     if applicationFileDropTargetItem != nil {
       return applicationFileDropPresentation == .pin
     }
-    return isTargeted
+    return isTargeted || panelFileDropTargeted
   }
 
   func updateDropPulse(_ targeted: Bool) {

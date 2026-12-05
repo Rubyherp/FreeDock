@@ -57,6 +57,15 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   private var resizeReferenceEdge: DockScreenEdge?
   private var quickLaunchKeyModeEnabled = false
 
+  /// Handles a file drag released anywhere on the panel that no SwiftUI drop
+  /// target claimed — the whole-panel drop fallback. Returns acceptance.
+  var panelFileDropHandler: (([URL]) -> Bool)?
+  /// Mirrors the panel-level drag state so the dock can highlight even when the
+  /// drag never reaches a SwiftUI drop target.
+  var externalFileDropTargetingChanged: ((Bool) -> Void)?
+  private var pendingDropURLs: [URL] = []
+  private let dropLog = Logger(subsystem: "com.freedock.app", category: "drops")
+
   private let edgeTolerance: CGFloat = 2
 
   private var reduceMotion: Bool {
@@ -134,6 +143,9 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     titlebarAppearsTransparent = true
     isReleasedWhenClosed = false
     delegate = self
+    // Whole-panel fallback for app drops; SwiftUI's own targets still get the
+    // first claim on anything they understand.
+    registerForDraggedTypes([.fileURL])
 
     let notificationCenter = NotificationCenter.default
     notificationCenter.addObserver(
@@ -264,6 +276,62 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
         shownFrame = target
       }
     }
+  }
+
+  // MARK: - Whole-panel drop fallback
+
+  /// AppKit calls these when no SwiftUI drop target inside the panel claimed the
+  /// drag, which is what makes "drop the app anywhere on the dock" true.
+  func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    pendingDropURLs = fileURLs(in: sender.draggingPasteboard)
+    guard canAcceptPendingDrop else {
+      dropLog.notice(
+        "panel drop refused \(self.pendingDropURLs.count, privacy: .public) url(s)"
+      )
+      return []
+    }
+    dropLog.notice(
+      "panel drop entered \(self.pendingDropURLs.count, privacy: .public) file(s)"
+    )
+    externalFileDropTargetingChanged?(true)
+    return .copy
+  }
+
+  func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    canAcceptPendingDrop ? .copy : []
+  }
+
+  func draggingExited(_ sender: NSDraggingInfo?) {
+    pendingDropURLs = []
+    externalFileDropTargetingChanged?(false)
+  }
+
+  func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    canAcceptPendingDrop
+  }
+
+  func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    let urls = pendingDropURLs
+    pendingDropURLs = []
+    externalFileDropTargetingChanged?(false)
+    guard let panelFileDropHandler, !urls.isEmpty else { return false }
+    let accepted = panelFileDropHandler(urls)
+    dropLog.notice("panel drop performed accepted=\(accepted, privacy: .public)")
+    return accepted
+  }
+
+  /// Anything SwiftUI does not claim still lands here: app icons keep their
+  /// open-with and pinning meanings, folders their transfer meaning, trash its
+  /// own — everything else appends to the dock.
+  private var canAcceptPendingDrop: Bool {
+    panelFileDropHandler != nil && !pendingDropURLs.isEmpty
+  }
+
+  private func fileURLs(in pasteboard: NSPasteboard) -> [URL] {
+    pasteboard.readObjects(
+      forClasses: [NSURL.self],
+      options: [.urlReadingFileURLsOnly: true]
+    ) as? [URL] ?? []
   }
 
   /// Prevent docks from landing off-screen (e.g., after monitor disconnect or a
