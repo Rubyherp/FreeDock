@@ -376,6 +376,9 @@ extension AppDelegate {
     panel.dockDelegate = self
     panel.setPositionLocked(_lockPositions)
     dockPanels[config.id] = panel
+    panel.panelFileDropHandler = { [weak self] urls in
+      self?.addDroppedApplications(urls, to: config.id) ?? false
+    }
 
     if let resolution = displayResolution(
       for: config,
