@@ -31,9 +31,6 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         object: nil
       )
     }
-    window.onUndo = { [weak self] in
-      self?.store.perform(.undo)
-    }
   }
 
   @available(*, unavailable)
@@ -96,7 +93,6 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
 
 private final class PreferencesWindow: NSWindow {
   var onFind: (() -> Void)?
-  var onUndo: (() -> Void)?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     let modifiers = event.modifierFlags.intersection(
@@ -106,12 +102,6 @@ private final class PreferencesWindow: NSWindow {
       event.charactersIgnoringModifiers?.lowercased() == "f"
     {
       onFind?()
-      return true
-    }
-    if modifiers == .command,
-      event.charactersIgnoringModifiers?.lowercased() == "z"
-    {
-      onUndo?()
       return true
     }
     return super.performKeyEquivalent(with: event)

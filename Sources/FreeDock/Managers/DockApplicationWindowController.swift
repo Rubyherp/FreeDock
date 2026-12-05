@@ -206,6 +206,13 @@ final class DockApplicationWindowController {
     )
   }
 
+  func performWindowAction(id: DockApplicationWindow.ID, minimize: Bool) async -> Bool {
+    guard isAccessibilityTrusted, let instanceID = windowApplicationIDs[id],
+      let application = applications[instanceID], isCurrent(application)
+    else { return false }
+    return await nativeStore.performWindowAction(id: id, minimize: minimize)
+  }
+
   func focusWindow(
     id windowID: DockApplicationWindow.ID
   ) async -> DockApplicationWindowFocusResult {
@@ -470,6 +477,22 @@ private actor DockApplicationWindowNativeStore {
   }
 
   private var records: [UUID: NativeWindowRecord] = [:]
+
+  func performWindowAction(id: UUID, minimize: Bool) -> Bool {
+    guard AXIsProcessTrusted(), let record = records[id] else { return false }
+    if minimize {
+      return AXUIElementSetAttributeValue(
+        record.windowElement, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
+    }
+    var closeButton: CFTypeRef?
+    guard
+      AXUIElementCopyAttributeValue(
+        record.windowElement, kAXCloseButtonAttribute as CFString, &closeButton) == .success,
+      let closeButton, CFGetTypeID(closeButton) == AXUIElementGetTypeID()
+    else { return false }
+    return AXUIElementPerformAction(closeButton as! AXUIElement, kAXPressAction as CFString)
+      == .success
+  }
 
   func query(
     applications: [DockApplicationInstanceDescriptor],

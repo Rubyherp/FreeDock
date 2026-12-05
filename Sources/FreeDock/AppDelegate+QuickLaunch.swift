@@ -44,6 +44,15 @@ extension AppDelegate {
     )
 
     panel.setQuickLaunchKeyMode(true)
+    if configManager.config.docks.first(where: { $0.id == panel.dockID })?.quickLaunchAllDocks
+      == true
+    {
+      var seen = Set<String>()
+      state.quickLaunchItems = configManager.config.docks.flatMap(\.items).filter {
+        seen.insert($0.smartStackSource.map { "stack:\($0.rawValue)" } ?? "\($0.kind):\($0.path)")
+          .inserted
+      }
+    }
     state.presentQuickLaunch()
     NSApp.activate(ignoringOtherApps: true)
     panel.makeKeyAndOrderFront(nil)
@@ -102,6 +111,7 @@ extension AppDelegate {
 
     let panel = dockPanels[session.dockID]
     dockStates[session.dockID]?.dismissQuickLaunch()
+    dockStates[session.dockID]?.quickLaunchItems = nil
     panel?.setFrame(session.restingFrame, display: true)
     panel?.endTransientInteraction(session.interactionToken)
     panel?.setPositionLocked(_lockPositions)

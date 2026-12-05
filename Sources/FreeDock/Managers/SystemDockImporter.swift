@@ -35,6 +35,29 @@ enum SystemDockImporter {
   private static let preferencesDomain = "com.apple.dock"
   private static let persistentAppsKey = "persistent-apps"
 
+  static func loadPinnedFolders() throws -> [URL] {
+    let value = CFPreferencesCopyAppValue(
+      "persistent-others" as CFString, preferencesDomain as CFString)
+    let fallbackURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+      "Library/Preferences/com.apple.dock.plist")
+    let fallback = (try? Data(contentsOf: fallbackURL)).flatMap {
+      try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
+    }
+    guard
+      let tiles = (value as? [[String: Any]])
+        ?? (fallback?["persistent-others"] as? [[String: Any]])
+    else {
+      throw SystemDockImportError.preferencesUnavailable
+    }
+    return tiles.compactMap { tile in
+      guard let data = tile["tile-data"] as? [String: Any],
+        let file = data["file-data"] as? [String: Any],
+        let url = fileURL(from: file["_CFURLString"]), DockItem.pinnedItem(at: url)?.kind == .folder
+      else { return nil }
+      return url
+    }
+  }
+
   static func loadPinnedApps() throws -> SystemDockLoadResult {
     let rawValue = try currentPersistentAppsValue()
     return availableApps(

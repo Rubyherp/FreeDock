@@ -37,7 +37,7 @@ func dockItemLegacyMigration() throws {
   #expect(separator.isSeparator)
 }
 
-@Test("Typed dock items round-trip while retaining legacy wire keys")
+@Test("Typed dock items round-trip without duplicate path keys")
 func typedDockItemsRoundTrip() throws {
   let options = FolderStackOptions(
     presentation: .list,
@@ -74,7 +74,7 @@ func typedDockItemsRoundTrip() throws {
   #expect(decoded == items)
   #expect(decoded[2].folderOptions == options)
   #expect(objects.allSatisfy { $0["path"] != nil })
-  #expect(objects.allSatisfy { $0["appPath"] != nil })
+  #expect(objects.allSatisfy { $0["appPath"] == nil })
   #expect(objects.allSatisfy { $0["isSeparator"] != nil })
   #expect(objects[2]["kind"] as? String == "folder")
   #expect(decoded[0].customIconData == Data([0, 1, 2, 3]))

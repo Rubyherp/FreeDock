@@ -211,6 +211,14 @@ extension AppDelegate {
     undoItem.target = self
     menu.addItem(undoItem)
 
+    let redoItem = NSMenuItem(
+      title: actionUndoManager.canRedo ? "Redo \(actionUndoManager.redoActionName)" : "Redo",
+      action: #selector(performRedo), keyEquivalent: "z")
+    redoItem.keyEquivalentModifierMask = [.command, .shift]
+    redoItem.isEnabled = actionUndoManager.canRedo
+    redoItem.target = self
+    menu.addItem(redoItem)
+
     menu.addItem(.separator())
     let lockItem = NSMenuItem(
       title: "Lock Dock Positions", action: #selector(toggleLockPositions), keyEquivalent: "l")
@@ -221,6 +229,9 @@ extension AppDelegate {
       NSMenuItem(
         title: "Quit FreeDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     statusItem?.menu = menu
+    RunningAppMonitor.shared.tracksRecentApplications = configManager.config.docks.contains {
+      $0.showDynamicApplications
+    }
     configureGlobalShortcutsIfNeeded()
     refreshPreferencesSnapshot()
   }

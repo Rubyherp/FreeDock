@@ -22,6 +22,62 @@ extension DockPreferencesView {
           to: dock.items
         ).addedCount > 0
 
+      Text("Pinned items").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+      if dock.items.isEmpty {
+        Text("No pinned items yet").foregroundStyle(.secondary)
+      } else {
+        List {
+          ForEach(dock.items) { item in
+            HStack {
+              Image(nsImage: DockItemPresentation.resolve(item).icon)
+                .resizable().frame(width: 24, height: 24)
+              TextField(
+                "Label",
+                text: Binding(
+                  get: {
+                    item.label
+                      ?? (item.isSeparator
+                        ? "Separator" : QuickLaunchSearch.displayLabel(for: item))
+                  },
+                  set: { label in
+                    var items = dock.items
+                    guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+                    items[index].label = label
+                    store.perform(.replaceItems(dock.id, items))
+                  }))
+              Button {
+                movePinnedItem(item.id, in: dock, by: -1)
+              } label: {
+                Image(systemName: "chevron.up")
+              }
+              .disabled(dock.items.first?.id == item.id)
+              .accessibilityLabel("Move item earlier")
+              Button {
+                movePinnedItem(item.id, in: dock, by: 1)
+              } label: {
+                Image(systemName: "chevron.down")
+              }
+              .disabled(dock.items.last?.id == item.id)
+              .accessibilityLabel("Move item later")
+              Button {
+                store.perform(.replaceItems(dock.id, dock.items.filter { $0.id != item.id }))
+              } label: {
+                Image(systemName: "minus.circle")
+              }
+              .buttonStyle(.borderless).accessibilityLabel("Remove \(item.label ?? "item")")
+            }
+          }
+          .onMove { source, destination in
+            var items = dock.items
+            items.move(fromOffsets: source, toOffset: destination)
+            store.perform(.replaceItems(dock.id, items))
+          }
+        }
+        .frame(height: min(280, CGFloat(dock.items.count * 38 + 12)))
+      }
+
+      Divider()
+
       VStack(alignment: .leading, spacing: 5) {
         settingRow("Recent & running apps") {
           Toggle("", isOn: dynamicApplicationsBinding)
@@ -119,7 +175,24 @@ extension DockPreferencesView {
       ) {
         store.perform(.clearRecentFiles)
       }
+
+      actionRow(
+        title: "Import macOS Dock folders",
+        description: "Append pinned folders and stacks from the macOS Dock.", buttonTitle: "Import…"
+      ) {
+        store.perform(.importSystemDockFolders(dock.id))
+      }
     }
 
   }
+
+  private func movePinnedItem(_ id: UUID, in dock: DockConfig, by offset: Int) {
+    var items = dock.items
+    guard let index = items.firstIndex(where: { $0.id == id }),
+      items.indices.contains(index + offset)
+    else { return }
+    items.swapAt(index, index + offset)
+    store.perform(.replaceItems(dock.id, items))
+  }
+
 }

@@ -36,6 +36,8 @@ struct DockItemView: View {
   let item: DockItem
   let iconSize: Double
   let scale: CGFloat
+  var tooltipMagnification: CGFloat = 1
+  var onScreenRectChanged: (NSRect) -> Void = { _ in }
   let onActivate: (NSRect) -> Void
   let onRemove: () -> Void
   let isTransientApplication: Bool
@@ -103,9 +105,6 @@ struct DockItemView: View {
             x: 0,
             y: 3
           )
-          .overlay(alignment: orientation == .horizontal ? .bottom : .leading) {
-            runningIndicator
-          }
           .overlay(alignment: .bottomTrailing) {
             itemBadge
           }
@@ -131,18 +130,22 @@ struct DockItemView: View {
       value: scale
     )
     .offset(hoverOffset)
-    // Hover belongs to this fixed cell, not the magnified icon. Otherwise
-    // the icon can move out from under the pointer and cancel its own
-    // preview timer while it animates.
+    // Expand the cell along the shelf so magnified icons do not overlap.
     .frame(
-      width: iconSize + 9,
-      height: iconSize + 11
+      width: iconSize * (orientation == .horizontal ? scale : 1) + 9,
+      height: iconSize * (orientation == .vertical ? scale : 1) + 11
     )
+    .overlay(alignment: orientation == .horizontal ? .bottom : .leading) {
+      runningIndicator
+        .padding(orientation == .horizontal ? .bottom : .leading, 2)
+        .allowsHitTesting(false)
+    }
     .contentShape(Rectangle())
     .background(
       ScreenRectReader { updatedScreenRect in
         guard screenRect != updatedScreenRect else { return }
         screenRect = updatedScreenRect
+        onScreenRectChanged(updatedScreenRect)
         if isHovering,
           item.kind == .application,
           isRunning
@@ -211,11 +214,6 @@ struct DockItemView: View {
       )
       .frame(width: 4, height: 4)
       .shadow(color: .black.opacity(0.16), radius: 1, y: 1)
-      .offset(
-        orientation == .horizontal
-          ? CGSize(width: 0, height: 4)
-          : CGSize(width: -4, height: 0)
-      )
       .opacity(isRunning && showRunningIndicator ? 1 : 0)
       .scaleEffect(isRunning && showRunningIndicator ? 1 : 0.35)
       .animation(
@@ -381,21 +379,9 @@ struct DockItemView: View {
     Button("Open") { activate() }
       .disabled(!resolvedPresentation.isAvailable)
 
-    let applications = openWithApplications
     Menu("Open With") {
-      ForEach(applications, id: \.url) { application in
-        Button {
-          onOpenDocumentWithApplication(application.url)
-        } label: {
-          Label {
-            Text(application.name)
-          } icon: {
-            Image(nsImage: application.icon)
-          }
-        }
-      }
+      OpenWithMenuContents(load: { openWithApplications }, open: onOpenDocumentWithApplication)
     }
-    .disabled(applications.isEmpty)
   }
 
   @ViewBuilder
@@ -641,7 +627,7 @@ struct DockItemView: View {
       NSCursor.pointingHand.push()
       TooltipManager.shared.show(
         windowPreviewTooltipText,
-        at: screenRect,
+        at: tooltipAnchor,
         orientation: orientation
       )
     } else {
@@ -659,6 +645,16 @@ struct DockItemView: View {
         screenRect
       )
     }
+  }
+
+  private var tooltipAnchor: NSRect {
+    let expansion = CGFloat(iconSize) * (max(1, tooltipMagnification) - 1)
+    if orientation == .horizontal {
+      return NSRect(
+        x: screenRect.minX - expansion / 2, y: screenRect.minY,
+        width: screenRect.width + expansion, height: screenRect.height + expansion)
+    }
+    return screenRect.insetBy(dx: -expansion / 2, dy: -expansion / 2)
   }
 
   private var windowPreviewTooltipText: String {
@@ -736,6 +732,38 @@ struct DockItemView: View {
     guard let fileURL = item.fileURL else { return }
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(fileURL.path, forType: .string)
+  }
+}
+
+private struct OpenWithMenuContents: View {
+  let load: () -> [OpenWithApplication]
+  let open: (URL) -> Void
+  @State private var applications: [OpenWithApplication] = []
+  @State private var loaded = false
+  var body: some View {
+    Group {
+      if applications.isEmpty {
+        Text(loaded ? "No compatible applications" : "Finding applications…")
+      }
+      ForEach(applications, id: \.url) { application in
+        Button {
+          open(application.url)
+        } label: {
+          Label {
+            Text(application.name)
+          } icon: {
+            Image(nsImage: application.icon)
+          }
+        }
+      }
+    }
+    .task {
+      guard !loaded else { return }
+      await Task.yield()
+      guard !Task.isCancelled else { return }
+      applications = load()
+      loaded = true
+    }
   }
 }
 

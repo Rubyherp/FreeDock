@@ -1,0 +1,33 @@
+name: Universal release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify
+        run: |
+          swift format lint --recursive --strict Sources Tests
+          swift test
+      - name: Build universal app
+        run: |
+          ./scripts/build.sh --release
+          lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch arm64
+          lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch x86_64
+          codesign --verify --deep --strict build/FreeDock.app
+      - name: Package and checksum
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent build/FreeDock.app build/FreeDock-universal.zip
+          cd build
+          shasum -a 256 FreeDock-universal.zip > SHA256SUMS.txt
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes build/FreeDock-universal.zip build/SHA256SUMS.txt

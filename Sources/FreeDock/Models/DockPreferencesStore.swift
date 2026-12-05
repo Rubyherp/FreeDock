@@ -16,6 +16,9 @@ enum DockPreferenceChange: Equatable {
   case dynamicApplicationLimit(Int)
   case autoHideWhenDocked(Bool)
   case autoHideDelay(Double)
+  case revealDelay(Double)
+  case hideInFullscreen(Bool)
+  case quickLaunchAllDocks(Bool)
 }
 
 enum DockManagementAction: Equatable {
@@ -43,6 +46,8 @@ enum DockManagementAction: Equatable {
   case addTrash(UUID)
   case clearRecentFiles
   case importSystemDockApps(UUID)
+  case importSystemDockFolders(UUID)
+  case replaceItems(UUID, [DockItem])
   case resetDockSettings(UUID)
   case copyDockSettingsToAll(UUID)
   case saveDockTheme(UUID)
@@ -83,6 +88,12 @@ extension DockConfig {
       autoHideWhenDocked = value
     case .autoHideDelay(let value):
       autoHideDelay = Self.clamp(value, to: Self.autoHideDelayRange)
+    case .revealDelay(let value):
+      revealDelay = Self.clamp(value, to: Self.revealDelayRange)
+    case .hideInFullscreen(let value):
+      hideInFullscreen = value
+    case .quickLaunchAllDocks(let value):
+      quickLaunchAllDocks = value
     }
     normalizeDisplayPlacementEdge()
   }

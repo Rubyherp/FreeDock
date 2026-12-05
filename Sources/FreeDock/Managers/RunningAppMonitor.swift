@@ -9,6 +9,7 @@ class RunningAppMonitor: ObservableObject {
   @Published private(set) var recentApplications: [RecentApplicationRecord] = []
   private var runningApplicationsObservation: AnyCancellable?
   private var onRecentApplicationsChanged: (([RecentApplicationRecord]) -> Void)?
+  var tracksRecentApplications = false
 
   private static let applicationChangeNotifications: [Notification.Name] = [
     NSWorkspace.didLaunchApplicationNotification,
@@ -78,7 +79,7 @@ class RunningAppMonitor: ObservableObject {
     usedAt: Date,
     preservesExistingDate: Bool
   ) {
-    guard application.activationPolicy == .regular,
+    guard tracksRecentApplications, application.activationPolicy == .regular,
       application.processIdentifier
         != ProcessInfo.processInfo.processIdentifier,
       let bundleIdentifier = application.bundleIdentifier,

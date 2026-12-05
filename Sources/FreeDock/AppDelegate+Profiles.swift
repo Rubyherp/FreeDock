@@ -15,6 +15,7 @@ extension AppDelegate {
     else { return }
 
     saveAllPositions()
+    if !isActivatingDisplayAutomation { displayAutomationFallback = nil }
     closeAllDockPanels()
     configManager.config.activeProfileID = profileID
     restoreDocks()
@@ -62,8 +63,21 @@ extension AppDelegate {
         value: displayID,
         profiles: configManager.config.profiles
       ) {
+        if let fallback = displayAutomationFallback {
+          displayAutomationFallback = (fallback.profileID, profileID)
+        } else if profileID != configManager.config.activeProfileID {
+          displayAutomationFallback = (configManager.config.activeProfileID, profileID)
+        }
+        isActivatingDisplayAutomation = true
         activateProfile(profileID)
+        isActivatingDisplayAutomation = false
         return
+      }
+    }
+    if let fallback = displayAutomationFallback {
+      displayAutomationFallback = nil
+      if configManager.config.activeProfileID == fallback.triggeredProfileID {
+        activateProfile(fallback.profileID)
       }
     }
   }

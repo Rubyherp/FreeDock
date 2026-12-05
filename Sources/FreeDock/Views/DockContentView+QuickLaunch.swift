@@ -63,10 +63,19 @@ extension DockContentView {
 
   var quickLaunchItems: some View {
     ZStack {
-      if orientation == .horizontal {
-        HStack(spacing: state.itemSpacing) { content }
-      } else {
-        VStack(spacing: state.itemSpacing) { content }
+      ScrollViewReader { proxy in
+        let layout = DockShelfLayout(
+          items: presentedItems, dynamicItems: [], iconSize: iconSize,
+          spacing: state.itemSpacing, orientation: orientation,
+          availableLength: (orientation == .horizontal
+            ? visibleScreenSize.width : visibleScreenSize.height) - 100)
+        DockShelfScrollView(
+          orientation: orientation, viewportLength: layout.viewportLength,
+          iconSize: iconSize, spacing: state.itemSpacing, headroom: 10
+        ) { content }
+        .onChange(of: selectedQuickLaunchItemID) { id in
+          if let id { proxy.scrollTo(id, anchor: .center) }
+        }
       }
 
       if quickLaunchResults.isEmpty, !presentedItems.isEmpty {
@@ -94,7 +103,8 @@ extension DockContentView {
         QuickLaunchSearchField(
           text: $quickLaunchQuery,
           focusGeneration: state.quickLaunchFocusGeneration,
-          placeholder: "Search this dock",
+          placeholder: state.quickLaunchItems == nil
+            ? "Search this dock" : "Search all profile docks",
           accessibilityLabel: "Search \(state.name)",
           accessibilityHelp:
             "Type to filter. Use arrow keys to choose, Return to open, and Escape to close.",
