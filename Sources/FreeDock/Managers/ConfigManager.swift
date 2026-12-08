@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import OSLog
 
@@ -170,17 +171,19 @@ actor ConfigDiskWriter {
         at: configPath.deletingLastPathComponent(),
         withIntermediateDirectories: true
       )
-      let existing = try? Data(contentsOf: configPath)
-      guard existing != data else { return }
-      // Decode only when the primary changed outside this writer. This
-      // preserves corruption recovery without repeatedly decoding our own writes.
-      if let existing,
-        existing == lastValidData || (try? ConfigFileCodec.decode(existing)) != nil
-      {
-        try rotateBackups()
+      try withExclusiveFileLock {
+        let existing = try? Data(contentsOf: configPath)
+        guard existing != data else { return }
+        // Decode only when the primary changed outside this writer. This
+        // preserves corruption recovery without repeatedly decoding our own writes.
+        if let existing,
+          existing == lastValidData || (try? ConfigFileCodec.decode(existing)) != nil
+        {
+          try rotateBackups()
+        }
+        try data.write(to: configPath, options: .atomic)
+        lastValidData = data
       }
-      try data.write(to: configPath, options: .atomic)
-      lastValidData = data
     } catch {
       os_log(
         .error,
@@ -198,6 +201,26 @@ actor ConfigDiskWriter {
     } catch {
       os_log(.error, "[FreeDock] History save error: %{public}@", error.localizedDescription)
     }
+  }
+
+  /// Serialises writers across processes: two copies of FreeDock (the installed
+  /// app and a dev build) otherwise race on the same file and the last writer
+  /// silently wins, dropping the other copy's dock layout.
+  private func withExclusiveFileLock(_ body: () throws -> Void) throws {
+    let descriptor = open(configPath.path + ".lock", O_CREAT | O_RDWR, 0o600)
+    guard descriptor >= 0 else {
+      try body()
+      return
+    }
+    defer {
+      flock(descriptor, LOCK_UN)
+      close(descriptor)
+    }
+    guard flock(descriptor, LOCK_EX) == 0 else {
+      try body()
+      return
+    }
+    try body()
   }
 
   private func rotateBackups() throws {
