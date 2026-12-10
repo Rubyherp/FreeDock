@@ -393,9 +393,16 @@ final class WindowPreviewPanelController {
       sourceDock.removeChildWindow(panel)
     }
     panel.orderOut(nil)
-    panel.contentView = nil
-    hostingView = nil
     panel.allowsKey = false
+
+    // The hosting view stays installed while the panel is hidden so the next hover
+    // reuses the existing SwiftUI tree and its backing store instead of rebuilding it.
+    // It is released only when the controller is reset, where the native window state
+    // (or the panel layout) can change underneath it and a stale tree must not survive.
+    if resetNativeController {
+      panel.contentView = nil
+      hostingView = nil
+    }
 
     if let autoHideToken {
       sourceDock?.endTransientInteraction(autoHideToken)
@@ -615,6 +622,11 @@ final class WindowPreviewPanelController {
         origin: .zero,
         size: preferredPanelSize
       )
+      // Reinstall if AppKit dropped the content view while the panel was hidden;
+      // a retained hosting view must always be the panel's content view.
+      if panel.contentView !== hostingView {
+        panel.contentView = hostingView
+      }
     } else {
       let hostingView = WindowPreviewHostingView(
         rootView: view
