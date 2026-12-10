@@ -14,8 +14,8 @@ struct WindowPreviewHoverStart: Equatable, Sendable {
 
 /// Pure hover coordination for an asynchronously loaded window-preview panel.
 ///
-/// Discovery starts immediately, but presentation waits for both a successful
-/// result and the open delay. Session and timer tokens keep late callbacks from
+/// Discovery starts once the open delay elapses; presentation waits for a
+/// successful result. Session and timer tokens keep late callbacks from
 /// reopening or closing a preview after the pointer has moved to another item.
 struct WindowPreviewHoverState: Equatable, Sendable {
   enum Phase: Equatable, Sendable {

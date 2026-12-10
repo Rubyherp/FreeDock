@@ -33,6 +33,9 @@ enum WindowPreviewPanelSizing {
   static let cardStride: CGFloat = 182
   static let horizontalPadding: CGFloat = 20
   static let height: CGFloat = 194
+  /// Display size of one window card's thumbnail, in points. Captures are made at
+  /// this budget multiplied by the backing scale of the window's screen.
+  static let thumbnailSize = CGSize(width: 166, height: 96)
 
   static func preferredSize(windowCount: Int) -> CGSize {
     let visibleCardCount = min(max(1, windowCount), 3)
@@ -289,16 +292,11 @@ final class WindowPreviewPanelController {
       anchor: sourceRect
     )
     guard start.shouldDiscover else { return }
-    _ = hoverState.markDiscoveryStarted(
-      sessionID: start.session.id
-    )
+    // Discovery is deferred to the open delay: walking the window server and the
+    // accessibility tree for a panel the pointer never waits for is pure stall.
     scheduleOpen(
       token: start.openDelayToken,
       after: retargetingVisiblePanel ? 0.12 : 0.35
-    )
-    loadWindows(
-      for: start.session.id,
-      target: target
     )
   }
 
@@ -448,6 +446,9 @@ final class WindowPreviewPanelController {
     let work = DispatchWorkItem { [weak self] in
       Task { @MainActor [weak self] in
         guard let self else { return }
+        // A cancelled work item still runs, so a timer scheduled for a session that
+        // has since ended must not act on the session that replaced it.
+        guard self.hoverState.openDelayToken == token else { return }
         self.openWorkItem = nil
         if self.hoverState.openDelayElapsed(
           token: token
@@ -455,6 +456,8 @@ final class WindowPreviewPanelController {
           self.presentPanel()
         } else if self.hoverState.session == nil {
           self.close(resetNativeController: false)
+        } else {
+          self.beginDiscovery()
         }
       }
     }
@@ -462,6 +465,20 @@ final class WindowPreviewPanelController {
     DispatchQueue.main.asyncAfter(
       deadline: .now() + delay,
       execute: work
+    )
+  }
+
+  /// Starts the window query once the pointer has waited out the open delay.
+  private func beginDiscovery() {
+    guard let sessionID = hoverState.session?.id,
+      let target,
+      hoverState.markDiscoveryStarted(sessionID: sessionID)
+    else {
+      return
+    }
+    loadWindows(
+      for: sessionID,
+      target: target
     )
   }
 
@@ -724,11 +741,13 @@ final class WindowPreviewPanelController {
     }
   }
 
+  // The budget is a point size: the capture controller multiplies it by the backing
+  // scale of the window's screen, so Retina windows are not captured at 1x.
   private static func captureThumbnail(
     _ window: DockApplicationWindow, controller: DockApplicationWindowController
   ) async -> PreviewThumbnailResult {
     let image = await controller.thumbnail(
-      for: window, maximumPixelSize: CGSize(width: 332, height: 192))
+      for: window, maximumPixelSize: WindowPreviewPanelSizing.thumbnailSize)
     return PreviewThumbnailResult(id: window.id, image: image)
   }
 
