@@ -350,7 +350,8 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(UUID.self, forKey: .id)
+    // A missing or malformed identifier must not fail the whole config decode.
+    id = (try? container.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
 
     let legacySeparator =
       (try? container.decode(Bool.self, forKey: .isSeparator))

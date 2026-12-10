@@ -216,7 +216,8 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   /// Config files created before edge auto-hide existed keep the new default behavior.
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(UUID.self, forKey: .id)
+    // A missing or malformed identifier must not fail the whole config decode.
+    id = (try? container.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
     name = try container.decode(String.self, forKey: .name)
     position = try container.decode(CGPoint.self, forKey: .position)
     displayPlacement = try? container.decode(
@@ -228,7 +229,9 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
       try container.decode(Double.self, forKey: .iconSize),
       to: Self.iconSizeRange
     )
-    items = try container.decode([DockItem].self, forKey: .items)
+    // Items are decoded one element at a time so a single malformed entry is
+    // skipped instead of failing the whole config.
+    items = container.tolerantArray(DockItem.self, forKey: .items)
     autoHideWhenDocked =
       try container.decodeIfPresent(Bool.self, forKey: .autoHideWhenDocked) ?? true
     magnificationEnabled =
