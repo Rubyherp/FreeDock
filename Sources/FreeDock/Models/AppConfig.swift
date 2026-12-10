@@ -120,11 +120,12 @@ struct AppConfig: Codable, Sendable {
     themes = (try? container.decode([DockTheme].self, forKey: .themes)) ?? []
     lockPositions = (try? container.decode(Bool.self, forKey: .lockPositions)) ?? false
 
-    if let decodedProfiles = try container.decodeIfPresent([DockProfile].self, forKey: .profiles),
-      !decodedProfiles.isEmpty
-    {
+    // Profiles and legacy docks are decoded one element at a time for the same
+    // reason as docks and items: one malformed entry must not fail the config.
+    let decodedProfiles = container.tolerantArray(DockProfile.self, forKey: .profiles)
+    if !decodedProfiles.isEmpty {
       profiles = decodedProfiles
-      let requestedID = try container.decodeIfPresent(UUID.self, forKey: .activeProfileID)
+      let requestedID = try? container.decodeIfPresent(UUID.self, forKey: .activeProfileID)
       if let requestedID,
         decodedProfiles.contains(where: { $0.id == requestedID })
       {
@@ -136,7 +137,7 @@ struct AppConfig: Codable, Sendable {
       return
     }
 
-    let legacyDocks = try container.decodeIfPresent([DockConfig].self, forKey: .docks) ?? []
+    let legacyDocks = container.tolerantArray(DockConfig.self, forKey: .docks)
     let migratedProfile = DockProfile(name: "Default", docks: legacyDocks)
     profiles = [migratedProfile]
     activeProfileID = migratedProfile.id
