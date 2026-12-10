@@ -4,6 +4,14 @@ import UniformTypeIdentifiers
 struct DockContentView: View {
   static let dockItemType = UTType.freeDockItem
 
+  /// Pointer samples are only worth recording when they can change the layout:
+  /// magnification reads the pointer for its scale, and Quick Launch reads it
+  /// for its hover affordances. Everything else would pay a full dock rebuild
+  /// per mouse move for a value nothing consumes.
+  static func tracksPointer(magnificationEnabled: Bool, quickLaunchPresented: Bool) -> Bool {
+    magnificationEnabled || quickLaunchPresented
+  }
+
   @ObservedObject var panel: DockPanel
   let profileID: UUID
   @Binding var items: [DockItem]
@@ -112,14 +120,36 @@ struct DockContentView: View {
     }
   }
 
+  var tracksPointerLocation: Bool {
+    Self.tracksPointer(
+      magnificationEnabled: state.magnificationEnabled,
+      quickLaunchPresented: state.isQuickLaunchPresented
+    )
+  }
+
+  /// Records a pointer sample only while something consumes it, and clears the
+  /// stored value otherwise so a stale location can never leave an item
+  /// magnified after magnification is switched off.
+  func updatePointerLocation(_ location: CGPoint?) {
+    guard tracksPointerLocation else {
+      guard pointerLocation != nil else { return }
+      pointerLocation = nil
+      return
+    }
+    guard location != pointerLocation else { return }
+    pointerLocation = location
+  }
+
   var body: some View {
     dockLayout
       .background(
         DockPointerTracker { location in
-          guard location != pointerLocation else { return }
-          pointerLocation = location
+          updatePointerLocation(location)
         }
       )
+      .onChange(of: tracksPointerLocation) { isTracking in
+        if !isTracking, pointerLocation != nil { pointerLocation = nil }
+      }
       .transaction { transaction in
         if suspendHoverEffects { transaction.disablesAnimations = true }
       }

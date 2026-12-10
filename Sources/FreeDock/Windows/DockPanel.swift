@@ -689,6 +689,10 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     hostingView?.alphaValue = 1
     dockDelegate = nil
     onQuickLaunchClose = nil
+    // These capture the SwiftUI view, which owns this panel; nil them or they leak.
+    externalFileDropTargetingChanged = nil
+    fileDragSessionEnded = nil
+    panelFileDropHandler = nil
     delegate = nil
     orderOut(nil)
     contentView = nil
