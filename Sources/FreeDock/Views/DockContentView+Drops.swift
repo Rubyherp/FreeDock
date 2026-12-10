@@ -461,6 +461,25 @@ extension DockContentView {
     panel.endTransientInteraction(token)
   }
 
+  /// AppKit reports the end of every drag session, including the ones SwiftUI
+  /// never tells us about: an Escape-cancelled drag, or a target rebuilt
+  /// mid-drag leaves `dropExited` undelivered. Without this the shelf stays
+  /// suspended — no magnification, tooltips, window previews or dynamic-app
+  /// refresh — until another drag happens to enter and exit.
+  func finishExternalFileDragSession() {
+    isTargeted = false
+    trailingTargeted = false
+    dropPulse = false
+    // A claimed drop owns its own teardown: its completion or its expiry
+    // cancels the claim and clears the presentation. Resetting the claim here
+    // would make that pending completion look stale and lose the payload.
+    guard !externalFileDropClaimState.isOperationInProgress
+    else {
+      return
+    }
+    tearDownExternalFileDropInteraction()
+  }
+
   func tearDownExternalFileDropInteraction() {
     externalFileDropExpiryWorkItem?.cancel()
     externalFileDropExpiryWorkItem = nil
