@@ -63,6 +63,11 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   /// Mirrors the panel-level drag state so the dock can highlight even when the
   /// drag never reaches a SwiftUI drop target.
   var externalFileDropTargetingChanged: ((Bool) -> Void)?
+  /// Sent when the drag session is over, including the sessions
+  /// `draggingExited(_:)` never reports — an Escape cancel, or a drop target
+  /// rebuilt mid-drag — so SwiftUI can clear targeting state it would otherwise
+  /// latch until the next drag enters and exits.
+  var fileDragSessionEnded: (() -> Void)?
   private var pendingDropURLs: [URL] = []
   private let dropLog = Logger(subsystem: "com.freedock.app", category: "drops")
 
@@ -302,8 +307,24 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   }
 
   func draggingExited(_ sender: NSDraggingInfo?) {
+    finishFileDragTargeting()
+  }
+
+  /// AppKit always ends the drag session, even when `draggingExited(_:)` is
+  /// skipped because the drag was cancelled or the target was rebuilt, so this
+  /// is the reset the dock can actually rely on. `NSDraggingDestination`'s
+  /// method is optional, which is why it is not an `override`.
+  func draggingEnded(_ sender: NSDraggingInfo) {
+    dropLog.notice("panel drag session ended")
+    finishFileDragTargeting()
+  }
+
+  /// Drops everything latched for the drag that just ended. Both exit paths
+  /// share it, and calling it twice is harmless.
+  func finishFileDragTargeting() {
     pendingDropURLs = []
     externalFileDropTargetingChanged?(false)
+    fileDragSessionEnded?()
   }
 
   func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {

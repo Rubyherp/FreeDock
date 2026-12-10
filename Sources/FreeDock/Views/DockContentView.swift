@@ -172,6 +172,9 @@ struct DockContentView: View {
         panel.externalFileDropTargetingChanged = { targeted in
           panelFileDropTargeted = targeted
         }
+        panel.fileDragSessionEnded = {
+          finishExternalFileDragSession()
+        }
         visibleScreenSize = (panel.screen ?? NSScreen.main)?.visibleFrame.size ?? visibleScreenSize
         displayedItems = items
         refreshDynamicApplications(pinnedItems: items)
