@@ -309,6 +309,10 @@ extension AppDelegate {
   @objc func bringDocksOnScreen() {
     for panel in dockPanels.values {
       panel.clampToVisibleFrame()
+      // The clamp is only a fix if it survives relaunch, and the auto-hide edges
+      // were computed for the display the panel was previously on.
+      updateAutoHideGeometry(for: panel)
+      _ = persistPanelPlacement(panel, userInitiated: true)
     }
     configManager.save()
   }
