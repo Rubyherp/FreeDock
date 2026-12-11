@@ -68,6 +68,15 @@ struct DockDisplayPlacement: Codable, Equatable, Sendable {
     }
     return self
   }
+
+  /// A display's CG UUID changes when it is re-plugged through a different
+  /// port, hub or KVM, but the label the user chose it by survives that. The
+  /// label is therefore the identity we fall back to when the UUID no longer
+  /// resolves; an absent or empty name never matches.
+  func matchesDisplayName(of display: DockDisplayDescriptor) -> Bool {
+    guard let displayName, !displayName.isEmpty else { return false }
+    return display.label == displayName
+  }
 }
 
 struct DockDisplayDescriptor: Identifiable, Equatable, Sendable {
@@ -345,6 +354,20 @@ enum DockDisplayGeometry {
       }) {
         return DockDisplayResolution(
           display: desired,
+          isFallback: false
+        )
+      }
+
+      // The UUID missed, which is what happens when a monitor is re-plugged
+      // through a different port, hub or KVM. The stored label still names the
+      // display the user picked, so resolving by name keeps the dock there and
+      // is not a fallback: the panel is on the display it was placed on.
+      // Only an unambiguous label is trusted — two identical monitors share one,
+      // and guessing between them is worse than the stable primary.
+      let nameMatches = displays.filter { placement.matchesDisplayName(of: $0) }
+      if nameMatches.count == 1, let named = nameMatches.first {
+        return DockDisplayResolution(
+          display: named,
           isFallback: false
         )
       }
