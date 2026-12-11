@@ -5,6 +5,14 @@ import SwiftUI
 final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
   private let store: DockPreferencesStore
   private var permissionRefreshTimer: Timer?
+  private var activationObserver: (any NSObjectProtocol)?
+
+  /// Grants only change while the user is inside System Settings, so regaining
+  /// focus is the moment the pane can go stale. The poll stays as a backstop for
+  /// the layouts that never deliver an activation change — Split View, a window
+  /// on another Space, or a pane restored by the Dock — at a rate that costs a
+  /// TCC preflight only every couple of seconds instead of every 0.9 s.
+  private static let safetyNetInterval: TimeInterval = 2.5
 
   init(store: DockPreferencesStore) {
     self.store = store
@@ -44,38 +52,50 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     window?.deminiaturize(nil)
     window?.makeKeyAndOrderFront(nil)
     store.refreshPermissions()
-    startPermissionRefreshTimer()
+    startPermissionRefresh()
   }
 
   func windowWillClose(_: Notification) {
-    stopPermissionRefreshTimer()
+    stopPermissionRefresh()
   }
 
   func windowDidMiniaturize(_: Notification) {
-    stopPermissionRefreshTimer()
+    stopPermissionRefresh()
   }
 
   func windowDidDeminiaturize(_: Notification) {
     store.refreshPermissions()
-    startPermissionRefreshTimer()
+    startPermissionRefresh()
   }
 
-  private func startPermissionRefreshTimer() {
-    guard permissionRefreshTimer == nil,
+  private func startPermissionRefresh() {
+    guard
       window?.isVisible == true,
       window?.isMiniaturized == false
     else {
       return
     }
 
+    startPermissionRefreshTimer()
+    startPermissionActivationRefresh()
+  }
+
+  private func stopPermissionRefresh() {
+    stopPermissionRefreshTimer()
+    stopPermissionActivationRefresh()
+  }
+
+  private func startPermissionRefreshTimer() {
+    guard permissionRefreshTimer == nil else { return }
+
     let timer = Timer(
-      timeInterval: 0.9,
+      timeInterval: Self.safetyNetInterval,
       target: self,
       selector: #selector(refreshPermissionStatus),
       userInfo: nil,
       repeats: true
     )
-    timer.tolerance = 0.15
+    timer.tolerance = 0.5
     RunLoop.main.add(timer, forMode: .common)
     permissionRefreshTimer = timer
   }
@@ -83,6 +103,29 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
   private func stopPermissionRefreshTimer() {
     permissionRefreshTimer?.invalidate()
     permissionRefreshTimer = nil
+  }
+
+  /// A grant is made in System Settings, so FreeDock is inactive for the whole
+  /// time it could happen; coming back to the front is the one event that always
+  /// means "re-read TCC now".
+  private func startPermissionActivationRefresh() {
+    guard activationObserver == nil else { return }
+
+    activationObserver = NotificationCenter.default.addObserver(
+      forName: NSApplication.didBecomeActiveNotification,
+      object: NSApplication.shared,
+      queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in
+        self?.refreshPermissionStatus()
+      }
+    }
+  }
+
+  private func stopPermissionActivationRefresh() {
+    guard let activationObserver else { return }
+    NotificationCenter.default.removeObserver(activationObserver)
+    self.activationObserver = nil
   }
 
   @objc private func refreshPermissionStatus() {

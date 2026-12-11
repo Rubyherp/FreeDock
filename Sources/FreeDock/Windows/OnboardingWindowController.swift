@@ -8,6 +8,8 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
   init(
     requestAccessibility: @escaping @MainActor () -> Bool,
     requestScreenRecording: @escaping @MainActor () -> Bool,
+    accessibilityStatus: @escaping @MainActor () -> Bool,
+    screenRecordingStatus: @escaping @MainActor () -> Bool,
     onFinish: @escaping @MainActor (Bool) -> Void,
     onClosed: @escaping () -> Void
   ) {
@@ -29,6 +31,8 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
       rootView: OnboardingView(
         requestAccessibility: requestAccessibility,
         requestScreenRecording: requestScreenRecording,
+        accessibilityStatus: accessibilityStatus,
+        screenRecordingStatus: screenRecordingStatus,
         onFinish: onFinish
       )
     )
