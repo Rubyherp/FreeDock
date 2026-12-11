@@ -311,6 +311,9 @@ struct WindowPreviewView: View {
         }
         .buttonStyle(.plain).padding(8)
         .background(.regularMaterial, in: Capsule())
+        // Pointer affordance only. These commands are exposed to assistive
+        // technologies as named actions on the card itself.
+        .accessibilityHidden(true)
       }
     }
     .overlay(
@@ -321,6 +324,18 @@ struct WindowPreviewView: View {
     .accessibilityLabel(window.title)
     .accessibilityValue(windowAccessibilityValue(window))
     .accessibilityHint(windowAccessibilityHint(window))
+    .windowAccessibilityAction(
+      named: "Minimize \(window.title)",
+      isEnabled: window.canFocusExactly
+    ) {
+      onWindowAction(window.id, true)
+    }
+    .windowAccessibilityAction(
+      named: "Close \(window.title)",
+      isEnabled: window.canFocusExactly
+    ) {
+      onWindowAction(window.id, false)
+    }
     .accessibilityAddTraits(
       isKeyboardSelected(window) ? .isSelected : []
     )
@@ -559,6 +574,23 @@ struct WindowPreviewView: View {
       Color(nsColor: .windowBackgroundColor)
     } else {
       Rectangle().fill(.ultraThinMaterial)
+    }
+  }
+}
+
+extension View {
+  /// Adds a named accessibility action only when `isEnabled`, so assistive
+  /// technologies never offer a command the window cannot perform.
+  @ViewBuilder
+  fileprivate func windowAccessibilityAction(
+    named name: String,
+    isEnabled: Bool,
+    action: @escaping () -> Void
+  ) -> some View {
+    if isEnabled {
+      accessibilityAction(named: Text(name), action)
+    } else {
+      self
     }
   }
 }
