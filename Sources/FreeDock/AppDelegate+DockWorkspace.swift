@@ -399,7 +399,9 @@ extension AppDelegate {
       panel.clampToVisibleFrame(on: DockDisplayManager.primaryScreen)
     }
 
-    panel.orderFrontRegardless()
+    // Ordered front through the fullscreen policy so a dock restored while a
+    // fullscreen space is active stays out of sight instead of painting over it.
+    panel.showRespectingFullscreenPolicy()
     configManager.save()
   }
 

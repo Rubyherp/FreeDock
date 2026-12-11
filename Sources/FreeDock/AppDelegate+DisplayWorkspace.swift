@@ -259,11 +259,19 @@ extension AppDelegate {
 
     var dock = configManager.config.docks[index]
     dock.position = panel.frameForPersistence.origin
-    if var placement = dock.displayPlacement,
-      placement.displayID == display.id
-    {
-      placement.displayName = display.label
-      dock.displayPlacement = placement
+    if var placement = dock.displayPlacement {
+      if placement.displayID == display.id {
+        placement.displayName = display.label
+        dock.displayPlacement = placement
+      } else if placement.matchesDisplayName(of: display) {
+        // The display came back on a different port, hub or KVM, so its CG
+        // UUID changed while its label did not. Rewrite the stored UUID to the
+        // display the panel is actually on, so the repair happens once instead
+        // of the dock resolving by name on every launch.
+        placement.displayID = display.id
+        placement.displayName = display.label
+        dock.displayPlacement = placement
+      }
     }
 
     guard dock != configManager.config.docks[index] else { return false }
@@ -301,9 +309,13 @@ extension AppDelegate {
     }
 
     var dock = configManager.config.docks[index]
+    // A stale UUID under the same label is the re-plugged-monitor case, not
+    // drift onto another screen, so it falls through to the write below and
+    // repoints the stored UUID at the display the dock is on.
     if let placement = dock.displayPlacement,
       !userInitiated,
-      placement.displayID != display.id
+      placement.displayID != display.id,
+      !placement.matchesDisplayName(of: display)
     {
       return false
     }
