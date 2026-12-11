@@ -148,6 +148,7 @@ final class WindowPreviewPanelController {
   private var openWorkItem: DispatchWorkItem?
   private var closeWorkItem: DispatchWorkItem?
   private var refreshTask: Task<Void, Never>?
+  private var refreshBackoff = PreviewRefreshBackoff()
   private var loadTask: Task<Void, Never>?
   private var thumbnailTask: Task<Void, Never>?
   private var hostingView: WindowPreviewHostingView<WindowPreviewView>?
@@ -587,6 +588,9 @@ final class WindowPreviewPanelController {
         panel.animator().alphaValue = 1
       }
     }
+    // A freshly opened preview is the one moment the cadence must feel live, so
+    // every open restarts at the interactive tick.
+    refreshBackoff.reset()
     scheduleRefresh()
     if let sessionID = hoverState.session?.id {
       loadThumbnails(for: sessionID)
@@ -616,6 +620,9 @@ final class WindowPreviewPanelController {
           {
             NSSound.beep()
           }
+          // The user just moved a window: poll at the interactive tick so the
+          // preview reflects it instead of waiting out a settled cadence.
+          self.refreshBackoff.reset()
           self.scheduleRefresh()
         }
       },
@@ -918,8 +925,12 @@ final class WindowPreviewPanelController {
       return
     }
 
+    // Take the step at schedule time so one tick always costs exactly one step,
+    // even if the task is cancelled before it wakes.
+    let delay = refreshBackoff.nextDelayNanoseconds()
+
     refreshTask = Task { @MainActor [weak self] in
-      try? await Task.sleep(nanoseconds: 1_500_000_000)
+      try? await Task.sleep(nanoseconds: delay)
       guard !Task.isCancelled,
         let self,
         self.panel.isVisible,
@@ -942,6 +953,9 @@ final class WindowPreviewPanelController {
       self.refreshTask = nil
 
       if query.status == .temporarilyUnavailable {
+        // An app that is still starting must keep the live cadence; only a
+        // settled window set is allowed to slow the poll down.
+        self.refreshBackoff.reset()
         self.scheduleRefresh()
         return
       }
@@ -960,6 +974,9 @@ final class WindowPreviewPanelController {
         )
       }
       if self.windows != query.windows {
+        // The set moved, so the desktop is active again: drop back to the
+        // interactive tick rather than keep the settled cadence.
+        self.refreshBackoff.reset()
         let previousCaptureIDs = Dictionary(
           uniqueKeysWithValues: self.windows.map {
             ($0.id, $0.captureWindowID)
