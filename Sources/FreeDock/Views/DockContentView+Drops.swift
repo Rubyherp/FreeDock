@@ -470,6 +470,10 @@ extension DockContentView {
     isTargeted = false
     trailingTargeted = false
     dropPulse = false
+    // The per-item binding setter is the only other writer, and SwiftUI withholds
+    // `dropExited` when it rebuilds the target mid-drag: without this a cancelled
+    // drag leaves the last icon painted as the drop target.
+    dropTargetItem = nil
     // A claimed drop owns its own teardown: its completion or its expiry
     // cancels the claim and clears the presentation. Resetting the claim here
     // would make that pending completion look stale and lose the payload.
@@ -481,6 +485,7 @@ extension DockContentView {
   }
 
   func tearDownExternalFileDropInteraction() {
+    dropTargetItem = nil
     externalFileDropExpiryWorkItem?.cancel()
     externalFileDropExpiryWorkItem = nil
     externalFileDropClaimState.reset()
