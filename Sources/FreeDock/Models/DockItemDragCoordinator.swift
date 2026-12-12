@@ -39,6 +39,7 @@ final class DockItemDragCoordinator: ObservableObject {
 
   private var localMouseUpMonitor: Any?
   private var globalMouseUpMonitor: Any?
+  private var localKeyDownMonitor: Any?
   private var deferredFinishWorkItem: DispatchWorkItem?
   private var expiryWorkItem: DispatchWorkItem?
   private var claimedSessionID: UUID?
@@ -134,6 +135,14 @@ final class DockItemDragCoordinator: ObservableObject {
       }
     }
 
+    // Escape cancels the drag outright; the handler swallows the key so it
+    // does not reach any other responder while a session is live.
+    localKeyDownMonitor = NSEvent.addLocalMonitorForEvents(
+      matching: [.keyDown]
+    ) { [weak self] event in
+      self?.handleKeyDown(event) ?? event
+    }
+
     let expiry = DispatchWorkItem { [weak self] in
       self?.finish(sessionID: sessionID)
     }
@@ -142,6 +151,14 @@ final class DockItemDragCoordinator: ObservableObject {
       deadline: .now() + 120,
       execute: expiry
     )
+  }
+
+  /// Ends the session on Escape. Returns nil for a handled Escape so the key
+  /// does not reach another responder mid-drag; every other key passes through.
+  func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+    guard let session = activeSession, event.keyCode == 53 else { return event }
+    finish(sessionID: session.id)
+    return nil
   }
 
   private func scheduleDeferredFinish(for sessionID: UUID) {
@@ -172,6 +189,10 @@ final class DockItemDragCoordinator: ObservableObject {
     if let globalMouseUpMonitor {
       NSEvent.removeMonitor(globalMouseUpMonitor)
       self.globalMouseUpMonitor = nil
+    }
+    if let localKeyDownMonitor {
+      NSEvent.removeMonitor(localKeyDownMonitor)
+      self.localKeyDownMonitor = nil
     }
 
     activeSession = nil
