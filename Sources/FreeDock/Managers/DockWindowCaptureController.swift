@@ -15,6 +15,9 @@ final class DockWindowCaptureController {
     let windowID: CGWindowID
     let pixelWidth: Int
     let pixelHeight: Int
+    /// Backing scale the capture was made at, so a window dragged to a display of
+    /// another density is not served a thumbnail at the wrong resolution.
+    let scale: CGFloat
   }
 
   private let cacheLifetime: TimeInterval = 5
@@ -62,9 +65,13 @@ final class DockWindowCaptureController {
       return nil
     }
 
+    // `maximumPixelSize` is a point budget: the capture is made at the density of
+    // the display that currently holds the window.
+    let scale = backingScale(for: frame)
     let pixelSize = DockWindowThumbnailGeometry.pixelSize(
       for: frame.size,
-      fitting: maximumPixelSize
+      fitting: maximumPixelSize,
+      scale: scale
     )
     guard pixelSize.width > 0, pixelSize.height > 0 else {
       return nil
@@ -73,7 +80,8 @@ final class DockWindowCaptureController {
       processIdentifier: processIdentifier,
       windowID: windowID,
       pixelWidth: Int(pixelSize.width),
-      pixelHeight: Int(pixelSize.height)
+      pixelHeight: Int(pixelSize.height),
+      scale: scale
     )
     if let cached = thumbnailCache[cacheKey],
       Date().timeIntervalSince(cached.capturedAt)
@@ -103,8 +111,8 @@ final class DockWindowCaptureController {
     let thumbnail = NSImage(
       cgImage: capturedImage,
       size: NSSize(
-        width: capturedImage.width,
-        height: capturedImage.height
+        width: CGFloat(capturedImage.width) / scale,
+        height: CGFloat(capturedImage.height) / scale
       )
     )
     thumbnailCache[cacheKey] = ThumbnailCacheEntry(
@@ -117,6 +125,22 @@ final class DockWindowCaptureController {
 
   func clearThumbnailCache() {
     thumbnailCache.removeAll()
+  }
+
+  /// Backing scale of the display that currently shows `frame`, so a thumbnail is
+  /// captured at device resolution instead of at 1x on a Retina display.
+  ///
+  /// `frame` comes from the window server, whose origin is the top-left corner of
+  /// the primary display; `NSScreen.frame` is bottom-left. Flip y before matching
+  /// or a window on a display above the primary one resolves to the wrong screen.
+  private func backingScale(for frame: CGRect) -> CGFloat {
+    guard let primary = NSScreen.screens.first else { return 1 }
+    let center = CGPoint(x: frame.midX, y: primary.frame.maxY - frame.midY)
+    let screen =
+      NSScreen.screens.first {
+        $0.frame.contains(center)
+      } ?? NSScreen.main
+    return max(1, screen?.backingScaleFactor ?? 1)
   }
 
   func reset() {
@@ -359,24 +383,32 @@ private final class DockShareableWindowStore {
 }
 
 enum DockWindowThumbnailGeometry {
+  /// Fits `source` (in points) into `maximum` (in points) and returns the size to
+  /// capture in pixels for a display with the given backing `scale`.
   static func pixelSize(
     for source: CGSize,
-    fitting maximum: CGSize
+    fitting maximum: CGSize,
+    scale: CGFloat = 1
   ) -> CGSize {
     guard source.width > 0,
       source.height > 0,
       maximum.width > 0,
-      maximum.height > 0
+      maximum.height > 0,
+      scale > 0
     else {
       return .zero
     }
-    let scale = min(
-      maximum.width / source.width,
-      maximum.height / source.height
+    let scaledMaximum = CGSize(
+      width: maximum.width * scale,
+      height: maximum.height * scale
+    )
+    let factor = min(
+      scaledMaximum.width / source.width,
+      scaledMaximum.height / source.height
     )
     return CGSize(
-      width: max(1, floor(source.width * scale)),
-      height: max(1, floor(source.height * scale))
+      width: max(1, floor(source.width * factor)),
+      height: max(1, floor(source.height * factor))
     )
   }
 }
