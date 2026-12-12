@@ -42,11 +42,21 @@ extension DockPreferencesView {
           get: { store.selectedDock?.hideInFullscreen ?? false },
           set: { store.updateSelected(.hideInFullscreen($0)) }))
 
-      Toggle(
+      scopedSettingRow(
         "Quick Launch searches all docks in this profile",
-        isOn: Binding(
-          get: { store.selectedDock?.quickLaunchAllDocks ?? false },
-          set: { store.updateSelected(.quickLaunchAllDocks($0)) }))
+        scope: .profile,
+        pane: .behavior
+      ) {
+        Toggle(
+          "Quick Launch searches all docks in this profile",
+          isOn: Binding(
+            get: { store.selectedDock?.quickLaunchAllDocks ?? false },
+            set: { store.updateSelected(.quickLaunchAllDocks($0)) })
+        )
+        .labelsHidden()
+        // The row draws the visible label, so the control keeps its own.
+        .accessibilityLabel("Quick Launch searches all docks in this profile")
+      }
     }
 
   }

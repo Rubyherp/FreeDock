@@ -66,7 +66,8 @@ extension DockPreferencesView {
           )
           Divider()
           VStack(alignment: .leading, spacing: 5) {
-            settingRow("Saved themes") {
+            // Themes are stored once for every dock, so this row leaves the dock's scope.
+            scopedSettingRow("Saved themes", scope: .application, pane: .appearance) {
               Menu {
                 ForEach(store.themes) { theme in
                   Button(theme.name) {

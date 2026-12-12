@@ -12,9 +12,7 @@ struct DockPreferencesView: View {
   @Environment(\.colorSchemeContrast) var colorSchemeContrast
   @FocusState private var isSettingsSearchFocused: Bool
 
-  @State var page: PreferencesPage = .dock
-  @State var dockTab: DockSettingsTab = .appearance
-  @State var appTab: AppSettingsTab = .general
+  @State var pane: PreferencesPane = .appearance
   @State var expandedAppearanceDetails = false
 
   var isSearching: Bool {
@@ -56,147 +54,170 @@ struct DockPreferencesView: View {
   var sidebar: some View {
     VStack(alignment: .leading, spacing: 0) {
       profileHeader
-
-      HStack(spacing: 6) {
-        Image(systemName: "magnifyingglass")
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-        TextField(
-          "Search Settings",
-          text: $store.settingsSearchText
-        )
-        .textFieldStyle(.plain)
-        .focused($isSettingsSearchFocused)
-        .accessibilityLabel("Search FreeDock settings")
-
-        if !store.settingsSearchText.isEmpty {
-          Button {
-            store.settingsSearchText = ""
-            isSettingsSearchFocused = true
-          } label: {
-            Image(systemName: "xmark.circle.fill")
-              .foregroundStyle(.secondary)
+      searchField
+      Divider()
+      ScrollView {
+        VStack(alignment: .leading, spacing: 2) {
+          sidebarHeader("DOCKS", detail: store.docks.isEmpty ? nil : "\(store.docks.count)")
+          dockBrowserRows
+          sidebarToolbar
+          if let dock = store.selectedDock {
+            sidebarHeader(dock.name.uppercased(), detail: nil)
+            ForEach(PreferencesPane.allCases.filter { $0.group == .dock }) { rowPane in
+              paneRow(rowPane)
+            }
           }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Clear settings search")
+          sidebarHeader("APP", detail: nil)
+          ForEach(PreferencesPane.allCases.filter { $0.group == .application }) { rowPane in
+            paneRow(rowPane)
+          }
         }
+        .padding(.vertical, 8)
       }
-      .padding(.horizontal, 9)
-      .frame(height: 28)
-      .background(
-        RoundedRectangle(cornerRadius: 7, style: .continuous)
-          .fill(Color(nsColor: .controlBackgroundColor))
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: 7, style: .continuous)
-          .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-      )
-      .padding(.horizontal, 12)
-      .padding(.bottom, 10)
-
-      Divider()
-
-      HStack {
-        Text("DOCKS").font(.system(size: 10, weight: .semibold)).tracking(0.8)
-        Spacer()
-        Text("\(store.docks.count)").font(.caption.monospacedDigit())
-      }
-      .foregroundStyle(.tertiary)
-      .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 6)
-
-      dockBrowser
-
-      Divider()
-
-      sidebarToolbar
-
-      Divider().padding(.horizontal, 16)
-      Button {
-        page = .application
-        store.settingsSearchText = ""
-      } label: {
-        HStack(spacing: 10) {
-          Image(systemName: "gearshape").frame(width: 20)
-          Text("App Settings")
-          Spacer()
-        }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(
-          page == .application ? Color.primary.opacity(0.07) : .clear,
-          in: RoundedRectangle(cornerRadius: 8)
-        )
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .padding(10)
-      .accessibilityAddTraits(page == .application ? .isSelected : [])
     }
   }
 
+  var searchField: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "magnifyingglass")
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+      TextField(
+        "Search Settings",
+        text: $store.settingsSearchText
+      )
+      .textFieldStyle(.plain)
+      .focused($isSettingsSearchFocused)
+      .accessibilityLabel("Search FreeDock settings")
+
+      if !store.settingsSearchText.isEmpty {
+        Button {
+          store.settingsSearchText = ""
+          isSettingsSearchFocused = true
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Clear settings search")
+      }
+    }
+    .padding(.horizontal, 9)
+    .frame(height: 28)
+    .background(
+      RoundedRectangle(cornerRadius: 7, style: .continuous)
+        .fill(Color(nsColor: .controlBackgroundColor))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 7, style: .continuous)
+        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+    )
+    .padding(.horizontal, 12)
+    .padding(.bottom, 10)
+  }
+
+  func sidebarHeader(_ title: String, detail: String?) -> some View {
+    HStack {
+      Text(title).font(.system(size: 10, weight: .semibold)).tracking(0.8)
+      Spacer()
+      if let detail {
+        Text(detail).font(.caption.monospacedDigit())
+      }
+    }
+    .foregroundStyle(.tertiary)
+    .padding(.horizontal, 18)
+    .padding(.top, 12)
+    .padding(.bottom, 4)
+  }
+
+  /// Sidebar row for one pane. Panes are peers, so this list carries the whole
+  /// hierarchy: there is no second tab bar between the sidebar and the controls.
+  func paneRow(_ rowPane: PreferencesPane) -> some View {
+    let selected = pane == rowPane && !isSearching
+    return Button {
+      pane = rowPane
+    } label: {
+      HStack(spacing: 9) {
+        Image(systemName: rowPane.symbol)
+          .font(.system(size: 12))
+          .foregroundStyle(selected ? Color.accentColor : .secondary)
+          .frame(width: 18)
+        Text(rowPane.title)
+          .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+          .foregroundStyle(.primary)
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 10)
+      .padding(.vertical, 5)
+      .background(
+        selected ? Color.accentColor.opacity(0.10) : .clear,
+        in: RoundedRectangle(cornerRadius: 7)
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .padding(.horizontal, 8)
+  }
+
   @ViewBuilder
-  var dockBrowser: some View {
+  var dockBrowserRows: some View {
     if store.docks.isEmpty {
-      VStack(spacing: 8) {
-        Image(systemName: "dock.rectangle").font(.system(size: 24, weight: .light))
+      VStack(spacing: 6) {
+        Image(systemName: "dock.rectangle").font(.system(size: 20, weight: .light))
         Text("No docks yet").font(.callout.weight(.medium))
-        Text("Use + below to create one.").font(.caption).foregroundStyle(.secondary)
+        Text("Use + to create one.").font(.caption).foregroundStyle(.secondary)
       }
       .foregroundStyle(.secondary)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .padding()
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 14)
     } else {
-      ScrollView {
-        LazyVStack(spacing: 4) {
-          ForEach(store.docks) { dock in
-            let selected = page == .dock && store.selectedDockID == dock.id
-            Button {
-              store.selectedDockID = dock.id
-              page = .dock
-              store.settingsSearchText = ""
-            } label: {
-              HStack(spacing: 10) {
-                Image(
-                  systemName: dock.orientation == .horizontal
-                    ? "rectangle.bottomthird.inset.filled" : "rectangle.leadingthird.inset.filled"
-                )
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(selected ? Color.accentColor : .secondary)
-                .frame(width: 28, height: 32)
-                VStack(alignment: .leading, spacing: 3) {
-                  Text(dock.name)
-                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(.primary)
-                  Text(dockSubtitle(for: dock))
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
-                }
-                .lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-              }
-              .padding(.horizontal, 10).padding(.vertical, 8)
-              .background(
-                selected ? Color.accentColor.opacity(0.10) : .clear,
-                in: RoundedRectangle(cornerRadius: 8)
-              )
-              .contentShape(Rectangle())
+      ForEach(store.docks) { dock in
+        let selected = store.selectedDockID == dock.id && !isSearching
+        Button {
+          store.selectedDockID = dock.id
+          store.settingsSearchText = ""
+        } label: {
+          HStack(spacing: 10) {
+            Image(
+              systemName: dock.orientation == .horizontal
+                ? "rectangle.bottomthird.inset.filled" : "rectangle.leadingthird.inset.filled"
+            )
+            .font(.system(size: 16, weight: .regular))
+            .foregroundStyle(selected ? Color.accentColor : .secondary)
+            .frame(width: 28, height: 30)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(dock.name)
+                .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                .foregroundStyle(.primary)
+              Text(dockSubtitle(for: dock))
+                .font(.system(size: 10)).foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            .contextMenu { dockActions(for: dock.id) }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(dock.name)
-            .accessibilityValue(dockSubtitle(for: dock))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .onMoveCommand { direction in
-              guard let index = store.docks.firstIndex(where: { $0.id == store.selectedDockID })
-              else { return }
-              let offset = direction == .up ? -1 : direction == .down ? 1 : 0
-              let destination = (index + offset).clamped(to: 0...(store.docks.count - 1))
-              store.selectedDockID = store.docks[destination].id
-              page = .dock
-            }
+            .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
           }
-        }.padding(.horizontal, 10).padding(.top, 4)
+          .padding(.horizontal, 10).padding(.vertical, 7)
+          .background(
+            selected ? Color.accentColor.opacity(0.10) : .clear,
+            in: RoundedRectangle(cornerRadius: 8)
+          )
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { dockActions(for: dock.id) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(dock.name)
+        .accessibilityValue(dockSubtitle(for: dock))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .onMoveCommand { direction in
+          guard let index = store.docks.firstIndex(where: { $0.id == store.selectedDockID })
+          else { return }
+          let offset = direction == .up ? -1 : direction == .down ? 1 : 0
+          let destination = (index + offset).clamped(to: 0...(store.docks.count - 1))
+          store.selectedDockID = store.docks[destination].id
+        }
+        .padding(.horizontal, 8)
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 
@@ -205,14 +226,14 @@ struct DockPreferencesView: View {
       Menu {
         Button {
           store.perform(.createDock(.horizontal))
-          page = .dock
+          pane = .appearance
         } label: {
           Label("Horizontal Dock", systemImage: "rectangle.split.3x1")
         }
 
         Button {
           store.perform(.createDock(.vertical))
-          page = .dock
+          pane = .appearance
         } label: {
           Label("Vertical Dock", systemImage: "rectangle.split.1x2")
         }
@@ -275,38 +296,40 @@ struct DockPreferencesView: View {
   var detail: some View {
     if isSearching {
       searchResults
-    } else if page == .application {
-      applicationDetail
-    } else if let dock = store.selectedDock {
+    } else if pane.group == .dock, let dock = store.selectedDock {
       VStack(alignment: .leading, spacing: 0) {
-        dockHeader(dock)
-        DockPreferencesPreview(dock: dock)
-          .padding(.horizontal, 28).padding(.bottom, 22)
-        Picker("Dock settings", selection: $dockTab) {
-          ForEach(DockSettingsTab.allCases) { tab in
-            Text(tab.rawValue).tag(tab)
-          }
+        paneHeader(title: dock.name, subtitle: pane.subtitle, dock: dock)
+        if showsPreview {
+          DockPreferencesPreview(dock: dock)
+            .padding(.horizontal, 28).padding(.bottom, 18)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .padding(.horizontal, 28).padding(.bottom, 20)
         ScrollView {
           VStack(alignment: .leading, spacing: 22) {
-            switch dockTab {
-            case .appearance: appearanceSection(for: dock)
-            case .layout:
-              iconsLayoutSection(for: dock)
-              placementSection(for: dock)
-            case .content: contentSection(for: dock)
-            case .behavior:
-              behaviorSection(for: dock)
-              reuseSection(for: dock)
+            dockPaneContent(for: dock)
+          }
+          .padding(.horizontal, 28).padding(.bottom, 28)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .id(pane)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    } else if pane.group == .application {
+      VStack(alignment: .leading, spacing: 0) {
+        paneHeader(title: pane.title, subtitle: pane.subtitle, dock: nil)
+        ScrollView {
+          VStack(alignment: .leading, spacing: 22) {
+            switch pane {
+            case .general: generalSection
+            case .profiles: profileAutomationSection
+            case .privacy: permissionsSection
+            case .backups: configurationSection
+            default: EmptyView()
             }
           }
           .padding(.horizontal, 28).padding(.bottom, 28)
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .id(dockTab)
+        .id(pane)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     } else {
@@ -321,78 +344,126 @@ struct DockPreferencesView: View {
     }
   }
 
-  func dockHeader(_ dock: DockConfig) -> some View {
+  /// The preview shows what the two panes that change the dock's shape do; on
+  /// Content and Behavior it was pinned to 154 pt of the viewport for nothing.
+  var showsPreview: Bool {
+    pane == .appearance || pane == .layout
+  }
+
+  @ViewBuilder
+  func dockPaneContent(for dock: DockConfig) -> some View {
+    switch pane {
+    case .appearance: appearanceSection(for: dock)
+    case .layout:
+      iconsLayoutSection(for: dock)
+      placementSection(for: dock)
+    case .content: contentSection(for: dock)
+    case .behavior:
+      behaviorSection(for: dock)
+      reuseSection(for: dock)
+    default: EmptyView()
+    }
+  }
+
+  /// Pane title plus the scope it edits, so "Saved themes" inside Appearance no
+  /// longer reads as a per-dock setting.
+  func paneHeader(title: String, subtitle: String, dock: DockConfig?) -> some View {
     HStack(alignment: .center) {
       VStack(alignment: .leading, spacing: 5) {
-        Text(dock.name).font(.system(size: 24, weight: .semibold))
-        Text(
-          "\(dock.items.filter { !$0.isSeparator }.count) items · \(store.displayLabel(for: dock))"
-        )
-        .font(.callout).foregroundStyle(.secondary)
+        Text(title).font(.system(size: 24, weight: .semibold))
+        Text(subtitle).font(.callout).foregroundStyle(.secondary)
+        if let dock {
+          Text(
+            "\(dock.items.filter { !$0.isSeparator }.count) items · \(store.displayLabel(for: dock))"
+          )
+          .font(.caption).foregroundStyle(.tertiary)
+        }
       }
       Spacer()
-      Menu {
-        dockActions(for: dock.id)
-      } label: {
-        Image(systemName: "ellipsis.circle").font(.system(size: 19, weight: .light))
+      if let dock {
+        Menu {
+          dockActions(for: dock.id)
+        } label: {
+          Image(systemName: "ellipsis.circle").font(.system(size: 19, weight: .light))
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Manage \(dock.name)")
+        .accessibilityLabel("Manage \(dock.name)")
       }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-      .help("Manage \(dock.name)")
-      .accessibilityLabel("Manage \(dock.name)")
     }
     .padding(28)
   }
 
-  var applicationDetail: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: 5) {
-        Text("App Settings").font(.system(size: 24, weight: .semibold))
-        Text("Shortcuts, privacy, and your profiles.")
+  /// Results are rows, not whole sections: the old search matched section titles
+  /// and a hardcoded keyword string, so "Add" or "Delete" matched nothing and a
+  /// hit landed you on a card with no idea which control it meant.
+  var searchResults: some View {
+    let hits = PreferencesCatalog.search(store.settingsSearchText)
+    let query = store.settingsSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 5) {
+          Text("Search").font(.system(size: 24, weight: .semibold))
+          Text(
+            hits.isEmpty
+              ? "No settings match \u{201C}\(query)\u{201D}."
+              : "\(hits.count) \(hits.count == 1 ? "setting" : "settings") for \u{201C}\(query)\u{201D}"
+          )
           .font(.callout).foregroundStyle(.secondary)
-      }.padding(28)
-      Picker("App settings", selection: $appTab) {
-        ForEach(AppSettingsTab.allCases) { tab in Text(tab.rawValue).tag(tab) }
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden().padding(.horizontal, 28).padding(.bottom, 22)
-      ScrollView {
-        VStack(alignment: .leading, spacing: 22) {
-          switch appTab {
-          case .general: generalSection
-          case .profiles: profileAutomationSection
-          case .privacy: permissionsSection
-          case .backups: configurationSection
-          }
         }
-        .padding(.horizontal, 28).padding(.bottom, 28)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }.id(appTab)
+
+        if hits.isEmpty {
+          Text(
+            "Try \u{201C}size\u{201D}, \u{201C}hide\u{201D}, \u{201C}display\u{201D}, or \u{201C}shortcut\u{201D}."
+          )
+          .font(.caption).foregroundStyle(.tertiary)
+        } else {
+          VStack(spacing: 0) {
+            ForEach(Array(hits.enumerated()), id: \.element.id) { index, hit in
+              searchResultRow(hit)
+              if index != hits.count - 1 {
+                Divider().padding(.leading, 14)
+              }
+            }
+          }
+          .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .fill(Color(nsColor: .controlBackgroundColor))
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .strokeBorder(Color.primary.opacity(colorSchemeContrast == .increased ? 0.28 : 0.10))
+          )
+        }
+      }
+      .padding(28)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
-  var searchResults: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 22) {
-        VStack(alignment: .leading, spacing: 5) {
-          Text("Search Settings").font(.system(size: 24, weight: .semibold))
-          Text("Results for “\(store.settingsSearchText)”").foregroundStyle(.secondary)
-        }.padding(.bottom, 4)
-        if let dock = store.selectedDock {
-          appearanceSection(for: dock)
-          iconsLayoutSection(for: dock)
-          placementSection(for: dock)
-          behaviorSection(for: dock)
-          contentSection(for: dock)
-          reuseSection(for: dock)
+  func searchResultRow(_ hit: PreferencesSearchHit) -> some View {
+    Button {
+      pane = hit.row.pane
+      store.settingsSearchText = ""
+    } label: {
+      HStack(spacing: 8) {
+        Text(hit.row.title).font(.system(size: 12.5))
+        if hit.row.scope.needsChip(in: hit.row.pane) {
+          PreferencesScopeChip(scope: hit.row.scope)
         }
-        generalSection
-        profileAutomationSection
-        permissionsSection
-        configurationSection
+        Spacer(minLength: 12)
+        Text(hit.row.pane.title)
+          .font(.system(size: 11)).foregroundStyle(.secondary)
+        Image(systemName: "chevron.right")
+          .font(.system(size: 9, weight: .semibold))
+          .foregroundStyle(.tertiary)
       }
-      .padding(28).frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 9)
+      .contentShape(Rectangle())
     }
+    .buttonStyle(.plain)
+    .accessibilityLabel("\(hit.row.title), \(hit.row.pane.title)")
   }
 
   var permissionsSection: some View {
@@ -428,70 +499,42 @@ struct DockPreferencesView: View {
     @ViewBuilder content: () -> Content
   ) -> some View {
     Group {
-      if PreferencesSearchMatcher.matches(
-        query: store.settingsSearchText,
-        text: title + " " + searchKeywords(for: title)
-      ) {
-        VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 10) {
+        Label {
           Text(title)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.primary)
-
-          VStack(spacing: 13) {
-            content()
-          }
-          .padding(18)
-          .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-              .fill(Color(nsColor: .controlBackgroundColor))
-          )
-          .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-              .strokeBorder(
-                Color.primary.opacity(
-                  colorSchemeContrast == .increased
-                    ? 0.32
-                    : 0.045
-                ),
-                lineWidth: colorSchemeContrast == .increased
-                  ? 1.5
-                  : 1
-              )
-          )
+        } icon: {
+          Image(systemName: symbol)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(title) settings")
-      }
-    }
-  }
+        .labelStyle(.titleAndIcon)
 
-  func searchKeywords(for sectionTitle: String) -> String {
-    switch sectionTitle {
-    case "General":
-      return "launch login shortcut keyboard quick launch show hide switch profiles"
-    case "Profile Automation":
-      return "workflow rules application app frontmost display monitor connect"
-    case "Permissions":
-      return "privacy accessibility screen recording thumbnails windows"
-    case "Backup & Restore":
-      return "configuration import export json backup restore"
-    case "Appearance":
-      return "theme style glass solid opacity blur corner radius shadow"
-    case "Fine-tuning":
-      return "appearance theme style glass solid opacity blur corner radius shadow saved details"
-    case "Icons & Layout":
-      return "icon size magnification zoom spacing running indicators"
-    case "Placement":
-      return "display monitor orientation horizontal vertical position"
-    case "Behavior":
-      return "auto hide delay edge reveal fullscreen quick launch search all docks profile"
-    case "Content":
-      return
-        "recent running apps trash files folders downloads stack import dock history pinned items reorder labels rename remove"
-    case "Reuse & Reset":
-      return "defaults copy other docks reset"
-    default:
-      return ""
+        VStack(spacing: 13) {
+          content()
+        }
+        .padding(18)
+        .background(
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(
+              Color.primary.opacity(
+                colorSchemeContrast == .increased
+                  ? 0.32
+                  : 0.045
+              ),
+              lineWidth: colorSchemeContrast == .increased
+                ? 1.5
+                : 1
+            )
+        )
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("\(title) settings")
     }
   }
 
@@ -536,11 +579,18 @@ struct DockPreferencesView: View {
     description: String,
     buttonTitle: String,
     isDisabled: Bool = false,
+    scope: PreferencesScope? = nil,
+    pane: PreferencesPane? = nil,
     action: @escaping () -> Void
   ) -> some View {
     HStack(spacing: 18) {
       VStack(alignment: .leading, spacing: 3) {
-        Text(title)
+        HStack(spacing: 6) {
+          Text(title)
+          if let scope, let pane, scope.needsChip(in: pane) {
+            PreferencesScopeChip(scope: scope)
+          }
+        }
         Text(description)
           .font(.caption)
           .foregroundStyle(.secondary)
