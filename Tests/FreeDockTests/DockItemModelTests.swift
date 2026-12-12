@@ -74,7 +74,9 @@ func typedDockItemsRoundTrip() throws {
   #expect(decoded == items)
   #expect(decoded[2].folderOptions == options)
   #expect(objects.allSatisfy { $0["path"] != nil })
-  #expect(objects.allSatisfy { $0["appPath"] == nil })
+  // The legacy key is written alongside `path` on purpose: a build that predates
+  // `path` reads only `appPath`, and a downgrade must still find the item.
+  #expect(objects.allSatisfy { $0["appPath"] as? String == $0["path"] as? String })
   #expect(objects.allSatisfy { $0["isSeparator"] != nil })
   #expect(objects[2]["kind"] as? String == "folder")
   #expect(decoded[0].customIconData == Data([0, 1, 2, 3]))

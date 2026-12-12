@@ -287,8 +287,8 @@ func appConfigInvalidActiveProfileFallback() throws {
   #expect(decoded.activeProfileID == first.id)
 }
 
-@Test("Empty profile collections normalize to a default profile")
-func appConfigNormalizesEmptyProfiles() throws {
+@Test("An unreadable profile collection is refused instead of normalized away")
+func appConfigRefusesEmptyProfiles() throws {
   let data = """
     {
       "formatVersion": 2,
@@ -297,10 +297,10 @@ func appConfigNormalizesEmptyProfiles() throws {
     }
     """.data(using: .utf8)!
 
-  let decoded = try JSONDecoder().decode(AppConfig.self, from: data)
-  #expect(decoded.profiles.count == 1)
-  #expect(decoded.activeProfileName == "Default")
-  #expect(decoded.docks.isEmpty)
+  // An explicitly empty list says something unreadable, not "no profiles were
+  // ever written": normalising it to one empty dock would let the next save
+  // overwrite a damaged file with nothing.
+  #expect(throws: (any Error).self) { try JSONDecoder().decode(AppConfig.self, from: data) }
 }
 
 @Test("Profile data takes precedence over the compatibility dock mirror")

@@ -134,19 +134,23 @@ struct GlobalShortcutSettings: Codable, Equatable, Sendable {
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    showHideDocks = try container.decode(
-      GlobalShortcut.self,
-      forKey: .showHideDocks
+    // One missing or mistyped shortcut costs that shortcut, not the whole block:
+    // a damaged show/hide binding must not take the Quick Launch one — or the
+    // per-profile assignments, which live under their own key — down with it.
+    showHideDocks =
+      (try? container.decodeIfPresent(
+        GlobalShortcut.self,
+        forKey: .showHideDocks
+      )) ?? GlobalShortcut.defaultShowHide
+    quickLaunch =
+      (try? container.decodeIfPresent(
+        GlobalShortcut.self,
+        forKey: .quickLaunch
+      )) ?? GlobalShortcut.defaultQuickLaunch
+    profileShortcuts = container.tolerantArray(
+      ProfileShortcutAssignment.self,
+      forKey: .profileShortcuts
     )
-    quickLaunch = try container.decode(
-      GlobalShortcut.self,
-      forKey: .quickLaunch
-    )
-    profileShortcuts =
-      try container.decodeIfPresent(
-        [ProfileShortcutAssignment].self,
-        forKey: .profileShortcuts
-      ) ?? []
   }
 
   func shortcut(for action: GlobalShortcutAction) -> GlobalShortcut {

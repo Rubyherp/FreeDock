@@ -112,12 +112,15 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
   var bookmarkData: Data?
 
   /// Source compatibility for code and configs created before typed dock items.
+  /// Also written to the config as `appPath` (see `encode(to:)`) so builds that
+  /// predate the `path` key can still find the item.
   var appPath: String {
     get { path }
     set { path = newValue }
   }
 
-  /// The legacy value remains encoded so older FreeDock builds can still load a config.
+  /// The legacy separator flag stays encoded so older FreeDock builds can still
+  /// recognise separators.
   var isSeparator: Bool {
     kind == .separator
   }
@@ -409,6 +412,8 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(id, forKey: .id)
     try container.encode(path, forKey: .path)
+    // Legacy key: a build that predates `path` reads only this one.
+    try container.encode(path, forKey: .appPath)
     try container.encodeIfPresent(label, forKey: .label)
     try container.encode(kind, forKey: .kind)
     try container.encodeIfPresent(folderOptions, forKey: .folderOptions)
