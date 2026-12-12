@@ -17,7 +17,7 @@ name: CodeQL
 #   for autobuild to find.
 on:
   push:
-    branches: [main]
+    branches: [main, ci/codeql-swift]  # TEMP: branch under test, reverted before merge
   schedule:
     # Weekly, Monday 03:17 UTC — offset from the Scorecard and CI schedules.
     - cron: '17 3 * * 1'
