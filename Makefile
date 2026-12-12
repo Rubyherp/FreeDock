@@ -1,4 +1,4 @@
-.PHONY: bundle run test test-reliability clean release format lint
+.PHONY: bundle run test test-reliability ci clean release format lint
 
 bundle:
 	./scripts/build.sh
@@ -14,8 +14,12 @@ test:
 test-reliability:
 	swift test --filter ReliabilityInteractionTests
 
+# What CI gates on. Run this before pushing; it is the same pair of checks the
+# `main protection` ruleset requires.
+ci: lint test
+
 release:
-	./scripts/build.sh --release
+	./scripts/build.sh --release $(if $(VERSION),--version $(VERSION)) $(if $(BUILD),--build $(BUILD))
 
 clean:
 	swift package clean
