@@ -16,11 +16,14 @@ extension DockPreferencesView {
 
       Divider()
 
+      // Copying reaches every dock in the profile, so this row leaves the dock's scope.
       actionRow(
         title: "Copy to other docks",
         description: "Apply these settings to every other dock in this profile.",
         buttonTitle: "Copy…",
-        isDisabled: !store.canCopySelectedDockSettings
+        isDisabled: !store.canCopySelectedDockSettings,
+        scope: .profile,
+        pane: .behavior
       ) {
         store.perform(.copyDockSettingsToAll(dock.id))
       }
