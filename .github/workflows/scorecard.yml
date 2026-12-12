@@ -1,0 +1,46 @@
+name: Scorecard supply-chain security
+
+# This workflow uses actions that are not certified by GitHub. They are provided
+# by a third-party and are governed by separate terms of service, privacy policy,
+# and support documentation.
+
+on:
+  # Re-run when a branch protection rule changes so the score reacts to policy.
+  branch_protection_rule:
+  schedule:
+    # Weekly, Monday 04:23 UTC.
+    - cron: '23 4 * * 1'
+  push:
+    branches: [main]
+
+# Read-only by default; the analysis job opts into the writes it needs.
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      id-token: write
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # Publishes the score to the public OpenSSF API.
+          publish_results: true
+
+      - name: Upload results to code scanning
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: results.sarif
