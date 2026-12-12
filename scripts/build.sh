@@ -1,6 +1,6 @@
 #!/bin/bash
 # FreeDock build helper
-# Usage: ./scripts/build.sh [--release]
+# Usage: ./scripts/build.sh [--release] [--version X.Y.Z] [--build N] [--help]
 
 set -euo pipefail
 
@@ -10,10 +10,65 @@ APP_NAME="FreeDock"
 ICON_SOURCE="$PROJECT_DIR/Resources/AppIcon.icns"
 SUPPORT_QR_SOURCE="$PROJECT_DIR/docs/qr-code.png"
 
+VERSION="1.0.0"
+BUILD="1"
+RELEASE=0
+
+USAGE="Usage: ./scripts/build.sh [--release] [--version X.Y.Z] [--build N] [--help]"
+
+usage() {
+    printf '%s\n' "$USAGE"
+}
+
+usage_error() {
+    printf 'Error: %s\n' "$1" >&2
+    usage >&2
+    exit 1
+}
+
+# Flags may appear in any order; both value-taking flags consume the next word.
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --release)
+            RELEASE=1
+            shift
+            ;;
+        --version)
+            [ "$#" -ge 2 ] || usage_error "--version requires a value"
+            VERSION="$2"
+            shift 2
+            ;;
+        --build)
+            [ "$#" -ge 2 ] || usage_error "--build requires a value"
+            BUILD="$2"
+            shift 2
+            ;;
+        --help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage_error "unknown argument: $1"
+            ;;
+    esac
+done
+
+# A malformed version or build number would land in Info.plist, where Launch
+# Services and update tooling expect nibble-separated numeric components.
+if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+    printf 'Error: invalid --version value: %s (expected X.Y.Z, digits and dots only)\n' "$VERSION" >&2
+    exit 1
+fi
+
+if [[ ! "$BUILD" =~ ^[0-9]+$ ]]; then
+    printf 'Error: invalid --build value: %s (expected a whole number)\n' "$BUILD" >&2
+    exit 1
+fi
+
 echo "==> Building FreeDock..."
 cd "$PROJECT_DIR"
 
-if [ "${1:-}" = "--release" ]; then
+if [ "$RELEASE" -eq 1 ]; then
     swift build -c release --arch arm64 --arch x86_64
     BINARY="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
 else
@@ -66,9 +121,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$BUILD</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>$VERSION</string>
     <key>NSScreenCaptureUsageDescription</key>
     <string>FreeDock uses Screen Recording only to create temporary window previews while the dock switcher is open.</string>
     <key>UTExportedTypeDeclarations</key>
@@ -96,4 +151,5 @@ EOF
 codesign --force --sign - "$APP_BUNDLE"
 
 echo "==> App bundle created at $APP_BUNDLE"
+echo "    Version: $VERSION (build $BUILD)"
 echo "    Open with: open \"$APP_BUNDLE\""
