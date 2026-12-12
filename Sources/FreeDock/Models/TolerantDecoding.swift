@@ -10,6 +10,12 @@ extension KeyedDecodingContainer {
   /// Elements go through `superDecoder()` rather than `decode(_:)` because a
   /// failed `decode(_:)` does not advance `currentIndex`, which would retry the
   /// same element forever.
+  ///
+  /// The return value is deliberately ambiguous: `[]` means "no key", "wrong
+  /// type" and "every entry was bad" alike. Tolerance stops at the entries, so a
+  /// caller that cannot afford to lose the whole list (profiles, for one) must
+  /// ask `contains(_:)` first and treat an empty result from a present key as a
+  /// corrupt file rather than a clean slate.
   func tolerantArray<T: Decodable>(_ type: T.Type, forKey key: Key) -> [T] {
     guard var container = try? nestedUnkeyedContainer(forKey: key) else { return [] }
     var values: [T] = []
