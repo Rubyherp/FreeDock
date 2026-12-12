@@ -18,14 +18,19 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   var revealDelay: TimeInterval = 0.15
   var hideInFullscreen = false {
     didSet {
-      collectionBehavior =
-        hideInFullscreen ? [.canJoinAllSpaces] : [.canJoinAllSpaces, .fullScreenAuxiliary]
+      collectionBehavior = visibleCollectionBehavior
+      guard oldValue != hideInFullscreen else { return }
+      // Turning the setting off has to bring the dock back at once, turning it on
+      // has to hide a dock that is already sitting over a fullscreen space.
+      updateFullscreenVisibility()
     }
   }
   // `nonisolated(unsafe)` only so `deinit` can uninstall the taps it owns; every
   // read and write still happens on the main actor.
   nonisolated(unsafe) private var edgeMouseMonitor: Any?
   nonisolated(unsafe) private var localEdgeMouseMonitor: Any?
+  nonisolated(unsafe) private var spaceChangeObserver: NSObjectProtocol?
+  nonisolated(unsafe) private var screenParametersObserver: NSObjectProtocol?
   private var delayedReveal: DispatchWorkItem?
   var allowedAutoHideEdges = Set(DockScreenEdge.allCases)
   var autoHideWhenDocked = true {
@@ -65,6 +70,21 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   private var resizeReferenceFrame: NSRect?
   private var resizeReferenceEdge: DockScreenEdge?
   private var quickLaunchKeyModeEnabled = false
+  /// True while a fullscreen space owns this panel's screen and the panel has
+  /// been ordered out on that space's behalf.
+  private var isFullscreenHidden = false
+  /// Whether the panel was on screen when it stepped aside, so it only comes
+  /// back if it was showing before the fullscreen space took over.
+  private var wasVisibleBeforeFullscreenHide = false
+  /// Set by `tearDown()`; late notifications must not order a closed panel out.
+  private var isTornDown = false
+
+  /// The behaviour the panel keeps whenever it is not explicitly hidden for a
+  /// fullscreen space. `fullScreenAuxiliary` is what lets the dock join a
+  /// fullscreen space; dropping it keeps the panel off that space entirely.
+  private var visibleCollectionBehavior: NSWindow.CollectionBehavior {
+    hideInFullscreen ? [.canJoinAllSpaces] : [.canJoinAllSpaces, .fullScreenAuxiliary]
+  }
 
   /// Handles a file drag released anywhere on the panel that no SwiftUI drop
   /// target claimed — the whole-panel drop fallback. Returns acceptance.
@@ -164,6 +184,23 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
       name: NSMenu.didEndTrackingNotification,
       object: nil
     )
+    // Fullscreen is a property of the active space, not of this window, so the
+    // panel has to be told when the space or the screen layout changes. Both
+    // observers live as long as the panel; see `removeFullscreenObservers()`.
+    spaceChangeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.activeSpaceDidChangeNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.updateFullscreenVisibility() }
+    }
+    screenParametersObserver = notificationCenter.addObserver(
+      forName: NSApplication.didChangeScreenParametersNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.updateFullscreenVisibility() }
+    }
   }
 
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
@@ -403,6 +440,7 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     hideWorkItem?.cancel()
 
     guard autoHideWhenDocked,
+      !isFullscreenHidden,
       transientInteractionTokens.isEmpty,
       let edge = autoHideEdge,
       let visibleFrame = activeScreen?.visibleFrame,
@@ -411,7 +449,7 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
 
     let work = DispatchWorkItem { [weak self] in
       guard let self else { return }
-      guard !self.isAutoHidden else { return }
+      guard !self.isAutoHidden, !self.isFullscreenHidden else { return }
 
       self.revealCompletionWorkItem?.cancel()
       self.revealCompletionWorkItem = nil
@@ -508,6 +546,126 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     hostingView?.alphaValue = 1
     dockContainer?.hideRevealIndicator()
     setFrame(restingFrame, display: true)
+  }
+
+  // MARK: - Fullscreen spaces
+
+  /// Re-evaluates whether a fullscreen space owns the panel's screen and orders
+  /// the panel out or back in accordingly. Safe to call at any time, and safe to
+  /// call repeatedly: only the visible state changes.
+  func updateFullscreenVisibility() {
+    guard !isTornDown else { return }
+    if shouldHideForFullscreenSpace {
+      hideForFullscreenSpace()
+    } else {
+      restoreAfterFullscreenSpace()
+    }
+  }
+
+  /// The show path's entry point: order the panel front the way an ordinary
+  /// space expects, then let the policy take it straight back out if a
+  /// fullscreen space already owns this screen. Both orders land in the same
+  /// run-loop turn, so a dock that must hide never paints over the fullscreen app.
+  func showRespectingFullscreenPolicy() {
+    guard !isTornDown else { return }
+    orderFrontRegardless()
+    updateFullscreenVisibility()
+    if isFullscreenHidden {
+      // The show path asked for the dock; a fullscreen space only defers it.
+      wasVisibleBeforeFullscreenHide = true
+    }
+  }
+
+  /// Uses the panel's own screen rather than `NSScreen.main`, which follows
+  /// keyboard focus across displays and would make a dock parked on another
+  /// display flicker whenever focus moved.
+  private var shouldHideForFullscreenSpace: Bool {
+    guard hideInFullscreen, let screen = activeScreen else { return false }
+    return DockFullscreenPolicy.shouldHide(
+      hideInFullscreen: hideInFullscreen,
+      frontmostWindowCoversScreen: frontmostWindowCovers(screen)
+    )
+  }
+
+  private func hideForFullscreenSpace() {
+    guard !isFullscreenHidden else { return }
+    isFullscreenHidden = true
+    // Only ever step aside on behalf of a panel that was on screen, so the dock
+    // does not appear later for a space the user never had it on.
+    wasVisibleBeforeFullscreenHide = wasVisibleBeforeFullscreenHide || isVisible
+    // The auto-hide timers mean nothing while the panel is out, and a panel that
+    // was slid away has to return to its resting frame before it can come back.
+    cancelAutoHide()
+    hideWorkItem?.cancel()
+    delayedReveal?.cancel()
+    delayedReveal = nil
+    orderOut(nil)
+  }
+
+  private func restoreAfterFullscreenSpace() {
+    guard isFullscreenHidden else { return }
+    isFullscreenHidden = false
+    let wasVisible = wasVisibleBeforeFullscreenHide
+    wasVisibleBeforeFullscreenHide = false
+    guard wasVisible else { return }
+
+    // Nothing about the panel changed while it was out, so reassert the state it
+    // had instead of trusting whatever AppKit did to a window it considers off
+    // screen: same level, same collection behaviour, then back to the front.
+    level = .floating
+    collectionBehavior = visibleCollectionBehavior
+    orderFrontRegardless()
+    if autoHideWhenDocked {
+      scheduleAutoHide()
+    }
+  }
+
+  /// Whether the frontmost application's first on-screen, layer-0 window spans
+  /// the given screen. Window-server frames are top-left based, so they are
+  /// flipped into Cocoa coordinates before the comparison.
+  private func frontmostWindowCovers(_ screen: NSScreen) -> Bool {
+    guard let windowFrame = frontmostWindowFrame() else { return false }
+    return DockFullscreenPolicy.coversScreen(windowFrame, screenFrame: screen.frame)
+  }
+
+  private func frontmostWindowFrame() -> CGRect? {
+    guard
+      let processIdentifier = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+      let rawWindows = CGWindowListCopyWindowInfo(
+        [.optionOnScreenOnly, .excludeDesktopElements],
+        kCGNullWindowID
+      ) as? [[String: Any]]
+    else { return nil }
+
+    let primaryScreenHeight = DockDisplayManager.primaryScreen?.frame.height ?? 0
+    // The window server lists windows front to back, so the first layer-0 window
+    // of the frontmost application is the one the user is looking at.
+    for values in rawWindows {
+      guard
+        (values[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == processIdentifier,
+        (values[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+        (values[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0.01,
+        let bounds = values[kCGWindowBounds as String] as? NSDictionary
+      else { continue }
+      var frame = CGRect.zero
+      guard CGRectMakeWithDictionaryRepresentation(bounds, &frame) else { continue }
+      return DockFullscreenPolicy.cocoaFrame(
+        fromWindowServerFrame: frame,
+        primaryScreenHeight: primaryScreenHeight
+      )
+    }
+    return nil
+  }
+
+  private func removeFullscreenObservers() {
+    if let spaceChangeObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(spaceChangeObserver)
+      self.spaceChangeObserver = nil
+    }
+    if let screenParametersObserver {
+      NotificationCenter.default.removeObserver(screenParametersObserver)
+      self.screenParametersObserver = nil
+    }
   }
 
   /// Hooks the mouse-move events that watch for a hover on the hidden edge.
@@ -659,8 +817,10 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   }
 
   func tearDown() {
+    isTornDown = true
     delayedReveal?.cancel()
     removeEdgeTracking()
+    removeFullscreenObservers()
     hideWorkItem?.cancel()
     revealCompletionWorkItem?.cancel()
     moveCompletionWorkItem?.cancel()
@@ -684,6 +844,8 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     isUserMovingWindow = false
     isAutoHidden = false
     isAutoHideRevealInProgress = false
+    isFullscreenHidden = false
+    wasVisibleBeforeFullscreenHide = false
     dockContainer?.hideRevealIndicator()
     hostingView?.isHidden = false
     hostingView?.alphaValue = 1
@@ -705,6 +867,14 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     // every mouse move.
     if let edgeMouseMonitor { NSEvent.removeMonitor(edgeMouseMonitor) }
     if let localEdgeMouseMonitor { NSEvent.removeMonitor(localEdgeMouseMonitor) }
+    // The notification blocks capture only `self` weakly, but a live observer
+    // would still wake a dead panel, so they go here for the same reason.
+    if let spaceChangeObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(spaceChangeObserver)
+    }
+    if let screenParametersObserver {
+      NotificationCenter.default.removeObserver(screenParametersObserver)
+    }
   }
 
   private var dockContainer: DockContainerView? {
