@@ -114,10 +114,9 @@ class DockDragHandleView: NSView {
 
   override func mouseDown(with event: NSEvent) {
     guard let panel = dockPanel else { return }
-    let before = panel.frame.origin
+    // The move notification is owned by DockPanel.windowDidMove, which debounces
+    // it 0.12 s after the last move. Calling dockPanelDidMove here as well would
+    // report every drag twice (two config saves, two edge recomputes).
     panel.performDrag(with: event)
-    if panel.frame.origin != before {
-      panel.dockDelegate?.dockPanelDidMove(panel)
-    }
   }
 }
