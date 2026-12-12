@@ -1,0 +1,6 @@
+# Default owner for everything in the repo.
+#
+# Reviews are informational here: the `main protection` ruleset requires a pull
+# request and green `Lint` + `Test` checks, but not a code-owner approval
+# (a single-maintainer repo cannot satisfy one).
+* @Rubyherp
