@@ -28,6 +28,7 @@ final class ConfigManager {
     backupPaths = Self.makeBackupPaths(for: configPath)
     writer = ConfigDiskWriter(configPath: configPath, backupPaths: backupPaths)
 
+    Self.preserveUndecodablePrimary(at: configPath)
     let candidates: [(URL, ConfigLoadSource)] =
       [(configPath, .primary)]
       + backupPaths.enumerated().map { ($0.element, .backup($0.offset)) }
@@ -135,6 +136,26 @@ final class ConfigManager {
     return try? ConfigFileCodec.decode(data)
   }
 
+  /// A primary that exists but no longer decodes is about to be replaced by a
+  /// fallback on the next save, so keep the original bytes for diagnosis.
+  nonisolated private static func preserveUndecodablePrimary(at url: URL) {
+    guard let data = try? Data(contentsOf: url), (try? ConfigFileCodec.decode(data)) == nil else {
+      return
+    }
+    let stamp = Int(Date().timeIntervalSince1970)
+    let name = url.lastPathComponent + ".corrupt-\(stamp)"
+    let destination = url.deletingLastPathComponent().appendingPathComponent(name)
+    do {
+      try FileManager.default.copyItem(at: url, to: destination)
+    } catch {
+      os_log(
+        .error,
+        "[FreeDock] Corrupt config preservation error: %{public}@",
+        error.localizedDescription
+      )
+    }
+  }
+
   private static func makeBackupPaths(for configPath: URL) -> [URL] {
     let directory = configPath.deletingLastPathComponent()
     let name = configPath.lastPathComponent
@@ -166,7 +187,20 @@ actor ConfigDiskWriter {
       saveHistory(
         DockHistory(recentApplications: config.recentApplications, recentFiles: config.recentFiles),
         revision: revision)
-      let data = try ConfigFileCodec.encode(ConfigLocalStorage.externalized(config, at: configPath))
+      // Icon externalising and backup rotation are auxiliary: either may fail
+      // (unwritable icons directory, a .bak path that is a directory) and must
+      // not stop the primary write below.
+      var outgoing = config
+      do {
+        outgoing = try ConfigLocalStorage.externalized(config, at: configPath)
+      } catch {
+        os_log(
+          .error,
+          "[FreeDock] Icon externalising error: %{public}@",
+          error.localizedDescription
+        )
+      }
+      let data = try ConfigFileCodec.encode(outgoing)
       try FileManager.default.createDirectory(
         at: configPath.deletingLastPathComponent(),
         withIntermediateDirectories: true
@@ -179,7 +213,16 @@ actor ConfigDiskWriter {
         if let existing,
           existing == lastValidData || (try? ConfigFileCodec.decode(existing)) != nil
         {
-          try rotateBackups()
+          // Rotation is auxiliary: a failure must not stop the primary write.
+          do {
+            try rotateBackups()
+          } catch {
+            os_log(
+              .error,
+              "[FreeDock] Config backup rotation error: %{public}@",
+              error.localizedDescription
+            )
+          }
         }
         try data.write(to: configPath, options: .atomic)
         lastValidData = data

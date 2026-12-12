@@ -54,18 +54,15 @@ struct DockProfile: Codable, Identifiable, Equatable, Sendable {
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(UUID.self, forKey: .id)
+    // A missing or malformed identifier must not fail the whole profile decode.
+    id = (try? container.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
     name = try container.decode(String.self, forKey: .name)
-    docks =
-      try container.decodeIfPresent(
-        [DockConfig].self,
-        forKey: .docks
-      ) ?? []
-    automationRules =
-      try container.decodeIfPresent(
-        [ProfileAutomationRule].self,
-        forKey: .automationRules
-      ) ?? []
+    // Docks are decoded one element at a time so a single malformed dock is
+    // skipped instead of failing the whole profile.
+    docks = container.tolerantArray(DockConfig.self, forKey: .docks)
+    automationRules = container.tolerantArray(
+      ProfileAutomationRule.self,
+      forKey: .automationRules)
   }
 }
 
