@@ -58,6 +58,13 @@ final class DockApplicationWindowController {
     captureController.requestScreenCaptureAccess()
   }
 
+  /// Discovers the windows of every running instance of `bundleIdentifier`.
+  ///
+  /// Shape is unchanged for callers, but the Accessibility walk itself does not run
+  /// here: it runs on `nativeStore` (off this main actor) and only a `Sendable`
+  /// result crosses back, which is then applied to the retained main-actor state.
+  /// Hover polls call this every tick, so nothing on this actor may perform
+  /// cross-process IPC that a hung target application could block.
   func loadWindows(
     bundleIdentifier: String,
     applicationName: String
@@ -140,6 +147,10 @@ final class DockApplicationWindowController {
       )
     }
     applications = currentApplications
+    // `DockWindowCaptureController` is main-actor bound and this is a synchronous
+    // WindowServer query, so it is the one cross-process call left on the main actor
+    // in this path; it cannot be moved from here. It is a window-list snapshot, not a
+    // per-application AX round trip, so a hung target application does not stall it.
     let captureWindows = captureController.windows(
       for: Set(
         runningApplications.map(\.processIdentifier)
@@ -148,6 +159,9 @@ final class DockApplicationWindowController {
 
     let generation = UUID()
     queryGeneration = generation
+    // Everything cached between polls (`applications`, the capture bookkeeping, the
+    // per-application window ids) stays main-actor owned; only the AX walk hops to
+    // `nativeStore`, and its `Sendable` result is folded back into that state below.
     let nativeResult = await nativeStore.query(
       applications: descriptors
     )
@@ -435,6 +449,17 @@ final class DockApplicationWindowController {
   }
 }
 
+/// Bounded Accessibility messaging timeout.
+///
+/// `AXUIElementSetMessagingTimeout` is per element, not global: a window, child or
+/// button element does not inherit the application element's value, so every element
+/// is bounded immediately before the walk reads or acts on it. 0.25s keeps a hung
+/// application's contribution to a discovery pass inside one hover poll instead of
+/// letting each read burn the multi-second default.
+private enum DockAccessibilityMessaging {
+  static let timeout: Float = 0.25
+}
+
 private struct DockApplicationInstanceDescriptor: Sendable {
   let id: UUID
   let processIdentifier: pid_t
@@ -466,6 +491,23 @@ private enum DockNativeWindowOperationResult: Equatable, Sendable {
   }
 }
 
+/// Serialises the Accessibility window walk away from the main actor.
+///
+/// Executor choice — this dedicated actor rather than `Task.detached(priority:)`:
+/// the AX record cache holds `AXUIElement` values, which are not `Sendable`. As
+/// actor-isolated stored properties they never cross an isolation boundary, so no
+/// `@unchecked Sendable` box is needed and none of the class has to be weakened to
+/// `@unchecked` either. A detached task would have forced that cache into a box or a
+/// second queue, and independent walks could interleave — window identity, which is
+/// derived from comparing previous window elements with current ones, must stay
+/// stable across overlapping hover polls, so serialisation is a feature here.
+///
+/// Only `Sendable` values leave this actor (`DockNativeWindowQueryResult` carrying
+/// `DockApplicationWindowCandidate`s); element handles never escape. AX attribute
+/// reads are documented thread-safe, so performing them here is valid, and
+/// `AXUIElementSetMessagingTimeout` is per element — each element is bounded before
+/// the walk reads it, so a hung target application costs one short timeout per
+/// element instead of the multi-second default per read.
 private actor DockApplicationWindowNativeStore {
   private struct NativeWindowRecord {
     let id: UUID
@@ -490,7 +532,14 @@ private actor DockApplicationWindowNativeStore {
         record.windowElement, kAXCloseButtonAttribute as CFString, &closeButton) == .success,
       let closeButton, CFGetTypeID(closeButton) == AXUIElementGetTypeID()
     else { return false }
-    return AXUIElementPerformAction(closeButton as! AXUIElement, kAXPressAction as CFString)
+    // The button is a fresh element with the default timeout, so bound it before the
+    // press; otherwise a hung application holds this one-shot action open for it.
+    let button = closeButton as! AXUIElement
+    AXUIElementSetMessagingTimeout(
+      button,
+      DockAccessibilityMessaging.timeout
+    )
+    return AXUIElementPerformAction(button, kAXPressAction as CFString)
       == .success
   }
 
@@ -530,12 +579,23 @@ private actor DockApplicationWindowNativeStore {
     var globalSourceOrder = 0
 
     for application in applications {
+      // Each hover poll cancels the query it replaces and starts another one, and this
+      // actor serialises walks. Without this check every cancelled poll would still run
+      // a full walk once the actor gets to it, so a hung application would queue work up
+      // behind the live query. Cancelled callers discard the result, and `records` is
+      // left untouched here, so the retained state survives a cancelled walk unchanged.
+      guard !Task.isCancelled else {
+        return DockNativeWindowQueryResult(
+          status: .temporarilyUnavailable,
+          candidates: []
+        )
+      }
       let applicationElement = AXUIElementCreateApplication(
         application.processIdentifier
       )
       AXUIElementSetMessagingTimeout(
         applicationElement,
-        0.25
+        DockAccessibilityMessaging.timeout
       )
 
       var rawWindows: CFTypeRef?
@@ -605,12 +665,23 @@ private actor DockApplicationWindowNativeStore {
             applicationElement,
             kAXChildrenAttribute as CFString
           ) ?? []
-        windows = children.filter {
-          copyString(
-            $0,
+        // Children are separate messaging targets and do not inherit the application
+        // element's timeout, so each one is bounded before the role read that decides
+        // whether it is a window.
+        var discoveredWindows: [AXUIElement] = []
+        for child in children {
+          AXUIElementSetMessagingTimeout(
+            child,
+            DockAccessibilityMessaging.timeout
+          )
+          if copyString(
+            child,
             kAXRoleAttribute as CFString
-          ) == (kAXWindowRole as String)
+          ) == (kAXWindowRole as String) {
+            discoveredWindows.append(child)
+          }
         }
+        windows = discoveredWindows
       }
       let focusedWindow: AXUIElement? = copyAttribute(
         applicationElement,
@@ -622,9 +693,17 @@ private actor DockApplicationWindowNativeStore {
       var usedPreviousIDs = Set<UUID>()
 
       for (sourceOrder, windowElement) in windows.enumerated() {
+        guard !Task.isCancelled else {
+          return DockNativeWindowQueryResult(
+            status: .temporarilyUnavailable,
+            candidates: []
+          )
+        }
+        // Per element rather than global: this window's timeout is independent of the
+        // application element's, and every read below has to be bounded by it.
         AXUIElementSetMessagingTimeout(
           windowElement,
-          0.25
+          DockAccessibilityMessaging.timeout
         )
         guard
           copyString(
@@ -791,6 +870,9 @@ private actor DockApplicationWindowNativeStore {
       return .staleWindow
     }
 
+    // Both retained elements were created by `query`, which applied the bounded
+    // messaging timeout to them, and the timeout lives on the element, so the reads
+    // and writes below inherit it without setting it again.
     let isMinimized =
       copyBool(
         record.windowElement,
