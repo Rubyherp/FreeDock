@@ -75,7 +75,10 @@ jobs:
             echo "::error::No version to build. Push a v* tag, or run this workflow manually with the 'version' input set (e.g. 1.2.0)."
             exit 1
           fi
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+){1,2}$'; then
+          # Bash's own ERE match, not `printf | grep -q`: under `pipefail` a
+          # grep that exits early can SIGPIPE the writer and fail the pipeline
+          # on a version that actually matches (shellcheck SC2337).
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
             echo "::error::Resolved version '$VERSION' (from $SOURCE) is not X.Y or X.Y.Z."
             exit 1
           fi
@@ -152,6 +155,9 @@ jobs:
           # the partition list below is what makes codesign non-interactive.
           security import "$CERT_PATH" -k "$KEYCHAIN_PATH" -P "$P12_PASSWORD" -A -f pkcs12
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          # Word splitting here is the point: each keychain in the list becomes
+          # its own argument to -s. Quoting it would pass one joined string.
+          # shellcheck disable=SC2046
           security list-keychain -d user -s "$KEYCHAIN_PATH" \
             $(security list-keychain -d user | tr -d '"')
           rm -f "$CERT_PATH"
