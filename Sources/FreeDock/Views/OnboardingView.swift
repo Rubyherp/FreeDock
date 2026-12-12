@@ -4,11 +4,20 @@ import SwiftUI
 struct OnboardingView: View {
   let requestAccessibility: @MainActor () -> Bool
   let requestScreenRecording: @MainActor () -> Bool
+  /// Prompt-free probes for the live poll. The request closures above can present
+  /// the system prompt, so they must stay behind an explicit grant tap; these read
+  /// the existing preflight status and never prompt.
+  let accessibilityStatus: @MainActor () -> Bool
+  let screenRecordingStatus: @MainActor () -> Bool
   let onFinish: @MainActor (Bool) -> Void
 
   @State private var progress = OnboardingProgress()
   @State private var accessibilityGranted = false
   @State private var screenRecordingGranted = false
+
+  /// The user grants access inside System Settings, where FreeDock cannot see a
+  /// tap, so the rows have to ask macOS themselves instead of trusting the button.
+  private static let permissionPollInterval: UInt64 = 1_000_000_000
 
   var body: some View {
     ZStack {
@@ -27,6 +36,30 @@ struct OnboardingView: View {
     }
     .frame(minWidth: 680, minHeight: 520)
     .animation(.easeInOut(duration: 0.24), value: progress.step)
+    .task { await pollPermissionState() }
+  }
+
+  /// Ends by cancellation when the onboarding window closes and this view leaves
+  /// the hierarchy — SwiftUI owns the task, so there is no timer to leak.
+  @MainActor
+  private func pollPermissionState() async {
+    while !Task.isCancelled {
+      let accessibility = accessibilityStatus()
+      if accessibility != accessibilityGranted {
+        accessibilityGranted = accessibility
+      }
+
+      let screenRecording = screenRecordingStatus()
+      if screenRecording != screenRecordingGranted {
+        screenRecordingGranted = screenRecording
+      }
+
+      do {
+        try await Task.sleep(nanoseconds: Self.permissionPollInterval)
+      } catch {
+        return
+      }
+    }
   }
 
   private var accent: Color {

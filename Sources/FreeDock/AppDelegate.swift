@@ -236,6 +236,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return self.windowPreviewController.requestScreenCaptureAccess()
           || self.windowPreviewController.isScreenCaptureTrusted
       },
+      accessibilityStatus: { [weak self] in
+        self?.windowPreviewController.isAccessibilityTrusted ?? false
+      },
+      screenRecordingStatus: { [weak self] in
+        self?.windowPreviewController.isScreenCaptureTrusted ?? false
+      },
       onFinish: { [weak self] openPreferences in
         self?.finishOnboarding(openPreferences: openPreferences)
       },
