@@ -94,6 +94,68 @@ struct DockContentView: View {
     quickLaunchSelection.selectedResult(in: quickLaunchResults)
   }
 
+  /// Everything a single dock cell needs from the current Quick Launch pass,
+  /// derived once per body pass.
+  ///
+  /// `body` re-runs on every pointer sample while magnification is on, so the
+  /// scan must happen here and never inside a cell: reading the result array (or
+  /// a `Set` rebuilt from it) per cell turned one rebuild into n searches plus a
+  /// sort, each normalising every path and label. Cells now only do a dictionary
+  /// or set lookup, and nothing is scanned at all while Quick Launch is closed.
+  struct QuickLaunchCellContext {
+    static let closed = QuickLaunchCellContext()
+
+    private let matchingIDs: Set<DockItem.ID>
+    private let positionByID: [DockItem.ID: Int]
+    let resultCount: Int
+
+    private init(
+      matchingIDs: Set<DockItem.ID> = [],
+      positionByID: [DockItem.ID: Int] = [:],
+      resultCount: Int = 0
+    ) {
+      self.matchingIDs = matchingIDs
+      self.positionByID = positionByID
+      self.resultCount = resultCount
+    }
+
+    init(results: [QuickLaunchSearchResult]) {
+      var matchingIDs = Set<DockItem.ID>()
+      var positionByID: [DockItem.ID: Int] = [:]
+      matchingIDs.reserveCapacity(results.count)
+      positionByID.reserveCapacity(results.count)
+      for result in results {
+        matchingIDs.insert(result.id)
+      }
+      // Positions follow Quick Launch's own order, and the first match wins —
+      // exactly what `firstIndex(where:)` over the dock-ordered results gave
+      // each cell before.
+      let dockOrder = results.sorted { $0.dockIndex < $1.dockIndex }
+      for (offset, result) in dockOrder.enumerated() {
+        guard positionByID[result.id] == nil else { continue }
+        positionByID[result.id] = offset + 1
+      }
+      self.matchingIDs = matchingIDs
+      self.positionByID = positionByID
+      self.resultCount = results.count
+    }
+
+    func isMatching(_ itemID: DockItem.ID) -> Bool {
+      matchingIDs.contains(itemID)
+    }
+
+    func position(for itemID: DockItem.ID) -> Int? {
+      positionByID[itemID]
+    }
+  }
+
+  /// One Quick Launch scan per body pass when it is open, none when it is not:
+  /// the closed dock draws nothing Quick Launch owns, so its maps stay empty.
+  var quickLaunchCellContext: QuickLaunchCellContext {
+    guard state.isQuickLaunchPresented else { return .closed }
+    return QuickLaunchCellContext(results: quickLaunchResults)
+  }
+
   var surfaceCornerRadius: CGFloat {
     CGFloat(state.cornerRadius)
   }
@@ -399,6 +461,10 @@ struct DockContentView: View {
 
   @ViewBuilder
   var content: some View {
+    // Derived once here and handed to every cell below: cells must never read
+    // Quick Launch's results themselves, because this view is rebuilt on every
+    // pointer sample.
+    let quickLaunch = quickLaunchCellContext
     if presentedItems.isEmpty {
       Group {
         if orientation == .horizontal {
@@ -442,9 +508,9 @@ struct DockContentView: View {
         id: \.element.id
       ) { index, item in
         if item.isSeparator {
-          separatorCell(item)
+          separatorCell(item, quickLaunch: quickLaunch)
         } else {
-          dockItemCell(item, at: index)
+          dockItemCell(item, at: index, quickLaunch: quickLaunch)
         }
       }
 
@@ -465,6 +531,7 @@ struct DockContentView: View {
           dockItemCell(
             item,
             at: currentItems.count + offset,
+            quickLaunch: quickLaunch,
             isTransientApplication: true
           )
         }
@@ -498,7 +565,10 @@ struct DockContentView: View {
   }
 
   @ViewBuilder
-  func separatorCell(_ item: DockItem) -> some View {
+  func separatorCell(
+    _ item: DockItem,
+    quickLaunch: QuickLaunchCellContext
+  ) -> some View {
     let separator = DockSeparatorView(
       orientation: orientation,
       iconSize: iconSize,
@@ -506,7 +576,7 @@ struct DockContentView: View {
     )
     .contentShape(Rectangle())
     .opacity(
-      state.isQuickLaunchPresented ? 0.18 : opacity(for: item)
+      state.isQuickLaunchPresented ? 0.18 : opacity(for: item, quickLaunch: quickLaunch)
     )
     .allowsHitTesting(!state.isQuickLaunchPresented)
     .accessibilityHidden(state.isQuickLaunchPresented)
@@ -544,6 +614,7 @@ struct DockContentView: View {
   func dockItemCell(
     _ item: DockItem,
     at index: Int,
+    quickLaunch: QuickLaunchCellContext,
     isTransientApplication: Bool = false
   ) -> some View {
     let cell = DockItemView(
@@ -608,10 +679,8 @@ struct DockContentView: View {
       indicatorColor: chromeColor,
       isQuickLaunchSelected: state.isQuickLaunchPresented
         && selectedQuickLaunchItemID == item.id,
-      quickLaunchResultPosition: quickLaunchResultPosition(
-        for: item.id
-      ),
-      quickLaunchResultCount: quickLaunchResults.count
+      quickLaunchResultPosition: quickLaunch.position(for: item.id),
+      quickLaunchResultCount: quickLaunch.resultCount
     )
     // The cell keeps its unmagnified slot: a width that follows the scale makes
     // every pointer move re-layout the row, and pushes the dock's end around.
@@ -619,14 +688,14 @@ struct DockContentView: View {
       width: iconSize + 9,
       height: iconSize + 11
     )
-    .opacity(opacity(for: item))
+    .opacity(opacity(for: item, quickLaunch: quickLaunch))
     .allowsHitTesting(
       !state.isQuickLaunchPresented
-        || matchingItemIDs.contains(item.id)
+        || quickLaunch.isMatching(item.id)
     )
     .accessibilityHidden(
       state.isQuickLaunchPresented
-        && !matchingItemIDs.contains(item.id)
+        && !quickLaunch.isMatching(item.id)
     )
     .overlay {
       dockItemOverlay(for: item)
@@ -786,9 +855,12 @@ struct DockContentView: View {
       distance: distance, iconSize: iconSize, peak: state.magnification)
   }
 
-  func opacity(for item: DockItem) -> Double {
+  func opacity(
+    for item: DockItem,
+    quickLaunch: QuickLaunchCellContext
+  ) -> Double {
     if state.isQuickLaunchPresented {
-      return matchingItemIDs.contains(item.id) ? 1 : 0.27
+      return quickLaunch.isMatching(item.id) ? 1 : 0.27
     }
     return itemDragCoordinator.isDragging(
       itemID: item.id,
