@@ -1,5 +1,7 @@
 name: CI
 
+# PR feedback target: ~2-3 minutes. The universal release bundle (~62% of the
+# old 8m37s run) only exists on the `Package` job, which PRs never run.
 on:
   push:
     branches: [main]
@@ -10,61 +12,69 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  build-and-test:
-    name: Build and Test
+  lint:
+    name: Lint
     runs-on: macos-15
+    timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Full history so the whitespace gate can resolve origin/main.
           fetch-depth: 0
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-
-      - name: Cache SwiftPM build
-        uses: actions/cache@v4
-        with:
-          path: .build
-          key: ${{ runner.os }}-swift-${{ hashFiles('Package.swift') }}
-          restore-keys: |
-            ${{ runner.os }}-swift-
-
-      - name: Format lint (whole repository)
+      # Whole-repository strict lint: ~5s, so a changed-file loop would only
+      # add steps without covering anything extra.
+      - name: Format gate (whole repository)
         run: swift format lint --recursive --strict Sources Tests
 
-      - name: Determine changed Swift files
-        id: changed
+      - name: Whitespace gate
         run: |
-          # Compare against the merge base so multi-commit PRs are fully linted.
+          # Compare against the merge base so multi-commit PRs are fully checked.
+          if ! git rev-parse --verify --quiet origin/main >/dev/null; then
+            git fetch --no-tags --quiet origin main:refs/remotes/origin/main || true
+          fi
           if git rev-parse --verify --quiet origin/main >/dev/null; then
             BASE=$(git merge-base origin/main HEAD)
           else
-            BASE=$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)
+            BASE=$(git rev-parse HEAD)
           fi
-          echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          git diff --name-only --diff-filter=ACM "$BASE" HEAD -- '*.swift' \
-            > "$RUNNER_TEMP/changed-swift.txt"
-          echo "Changed Swift files: $(wc -l < "$RUNNER_TEMP/changed-swift.txt" | tr -d ' ')"
+          # On a plain push to main HEAD is the base, so this diff is empty.
+          echo "Checking whitespace against $BASE"
+          git diff --check "$BASE" HEAD
 
-      - name: Lint changed Swift files
-        run: |
-          while IFS= read -r swift_file; do
-            [ -z "$swift_file" ] && continue
-            swift format lint --strict "$swift_file" || exit 1
-          done < "$RUNNER_TEMP/changed-swift.txt"
+  test:
+    name: Test
+    needs: [lint]
+    runs-on: macos-15
+    timeout-minutes: 25
 
-      - name: Check whitespace
-        run: git diff --check "${{ steps.changed.outputs.base }}" HEAD
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Build
-        run: swift build
+      - name: Restore SwiftPM build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          # Hash the sources too: the package has zero dependencies, so
+          # hashing Package.swift alone would pin one key forever.
+          key: ${{ runner.os }}-swift-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'Tests/**/*.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-swift-
 
+      # No preceding `swift build`: coverage is a separate build configuration,
+      # so the debug build would be discarded and recompiled regardless.
       - name: Test with coverage
         run: swift test --enable-code-coverage
 
       - name: Coverage summary
+        # Reporting is advisory; a broken llvm-cov invocation must not turn a
+        # green test run red.
+        continue-on-error: true
         run: |
           COV_JSON=$(swift test --show-codecov-path)
           PROFDATA="$(dirname "$COV_JSON")/default.profdata"
@@ -75,12 +85,26 @@ jobs:
             -ignore-filename-regex='(\.build|Tests)/' | tee "$RUNNER_TEMP/coverage.txt"
 
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-report
           path: ${{ runner.temp }}/coverage.txt
+          retention-days: 7
+          if-no-files-found: warn
 
-      - name: Package release app
+  package:
+    name: Package
+    needs: [test]
+    # The universal bundle is the expensive part of the pipeline and only a
+    # release needs it, but main and tags still prove the packaging path.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build universal app
         run: ./scripts/build.sh --release
 
       - name: Validate app bundle
@@ -89,3 +113,27 @@ jobs:
           codesign --verify --deep --strict build/FreeDock.app
           lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch arm64
           lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch x86_64
+
+      - name: Upload app bundle
+        run: ditto -c -k --sequesterRsrc --keepParent build/FreeDock.app build/FreeDock-app.zip
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: FreeDock-app
+          path: build/FreeDock-app.zip
+          retention-days: 7
+
+  intel:
+    name: Intel build
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The release cross-compiles x86_64 from an arm64 host, so this is the
+      # only place arch-specific Swift 6 sendability/availability breaks show
+      # up on a real Intel toolchain. No `needs`, so it adds no wall clock.
+      - name: Build (x86_64 host)
+        run: swift build
