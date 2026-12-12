@@ -63,7 +63,7 @@ func smartStackCodableAndDuplication() throws {
   #expect(object["kind"] as? String == "folder")
   #expect(object["smartStackSource"] as? String == "downloads")
   #expect(object["path"] as? String == "")
-  #expect(object["appPath"] == nil)
+  #expect(object["appPath"] as? String == "")
   #expect(object["isSeparator"] as? Bool == false)
   #expect(duplicate.id != original.id)
   #expect(duplicate.smartStackSource == original.smartStackSource)

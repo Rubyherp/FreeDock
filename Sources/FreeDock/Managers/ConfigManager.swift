@@ -8,6 +8,29 @@ enum ConfigLoadSource: Equatable {
   case fresh
 }
 
+/// Bytes on disk that no longer decode as a config are the only record of some
+/// state we are about to overwrite, so copy them aside first. Applies to a
+/// primary found corrupt at launch and to one that turns corrupt while running.
+enum ConfigQuarantine {
+  static func quarantineUndecodable(at url: URL) {
+    guard let data = try? Data(contentsOf: url), (try? ConfigFileCodec.decode(data)) == nil else {
+      return
+    }
+    let stamp = Int(Date().timeIntervalSince1970)
+    let name = url.lastPathComponent + ".corrupt-\(stamp)"
+    let destination = url.deletingLastPathComponent().appendingPathComponent(name)
+    do {
+      try FileManager.default.copyItem(at: url, to: destination)
+    } catch {
+      os_log(
+        .error,
+        "[FreeDock] Corrupt config preservation error: %{public}@",
+        error.localizedDescription
+      )
+    }
+  }
+}
+
 @MainActor
 final class ConfigManager {
   static let backupGenerationCount = 3
@@ -28,7 +51,7 @@ final class ConfigManager {
     backupPaths = Self.makeBackupPaths(for: configPath)
     writer = ConfigDiskWriter(configPath: configPath, backupPaths: backupPaths)
 
-    Self.preserveUndecodablePrimary(at: configPath)
+    ConfigQuarantine.quarantineUndecodable(at: configPath)
     let candidates: [(URL, ConfigLoadSource)] =
       [(configPath, .primary)]
       + backupPaths.enumerated().map { ($0.element, .backup($0.offset)) }
@@ -136,26 +159,6 @@ final class ConfigManager {
     return try? ConfigFileCodec.decode(data)
   }
 
-  /// A primary that exists but no longer decodes is about to be replaced by a
-  /// fallback on the next save, so keep the original bytes for diagnosis.
-  nonisolated private static func preserveUndecodablePrimary(at url: URL) {
-    guard let data = try? Data(contentsOf: url), (try? ConfigFileCodec.decode(data)) == nil else {
-      return
-    }
-    let stamp = Int(Date().timeIntervalSince1970)
-    let name = url.lastPathComponent + ".corrupt-\(stamp)"
-    let destination = url.deletingLastPathComponent().appendingPathComponent(name)
-    do {
-      try FileManager.default.copyItem(at: url, to: destination)
-    } catch {
-      os_log(
-        .error,
-        "[FreeDock] Corrupt config preservation error: %{public}@",
-        error.localizedDescription
-      )
-    }
-  }
-
   private static func makeBackupPaths(for configPath: URL) -> [URL] {
     let directory = configPath.deletingLastPathComponent()
     let name = configPath.lastPathComponent
@@ -208,6 +211,16 @@ actor ConfigDiskWriter {
       try withExclusiveFileLock {
         let existing = try? Data(contentsOf: configPath)
         guard existing != data else { return }
+        // A primary that changed outside this writer and no longer decodes is
+        // about to be overwritten, and rotation below is skipped for exactly this
+        // case, so copy the bytes aside first: otherwise the newest state is gone
+        // from disk entirely (a newer-format build, an iCloud conflict copy, a
+        // hand-edit). Quarantine is auxiliary like rotation: never fatal.
+        if let existing, existing != lastValidData,
+          (try? ConfigFileCodec.decode(existing)) == nil
+        {
+          ConfigQuarantine.quarantineUndecodable(at: configPath)
+        }
         // Decode only when the primary changed outside this writer. This
         // preserves corruption recovery without repeatedly decoding our own writes.
         if let existing,

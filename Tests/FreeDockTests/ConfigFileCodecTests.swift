@@ -46,7 +46,7 @@ struct ConfigFileCodecTests {
       """
       {
         "formatVersion": \(AppConfig.currentFormatVersion),
-        "profiles": []
+        "recentApplications": []
       }
       """.utf8)
 

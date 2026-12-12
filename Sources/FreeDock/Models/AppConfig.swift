@@ -117,13 +117,26 @@ struct AppConfig: Codable, Sendable {
         forKey: .recentApplications
       )) ?? []
     )
-    themes = (try? container.decode([DockTheme].self, forKey: .themes)) ?? []
+    themes = container.tolerantArray(DockTheme.self, forKey: .themes)
     lockPositions = (try? container.decode(Bool.self, forKey: .lockPositions)) ?? false
 
     // Profiles and legacy docks are decoded one element at a time for the same
     // reason as docks and items: one malformed entry must not fail the config.
-    let decodedProfiles = container.tolerantArray(DockProfile.self, forKey: .profiles)
-    if !decodedProfiles.isEmpty {
+    // Tolerance has a floor, though: absent means migrate, unreadable means
+    // refuse. Decoding a present-but-damaged `profiles` key down to nothing would
+    // quietly become one empty profile, and the next save would make it real.
+    if container.contains(.profiles) {
+      let decodedProfiles = container.tolerantArray(
+        DockProfile.self,
+        forKey: .profiles
+      )
+      guard !decodedProfiles.isEmpty else {
+        throw DecodingError.dataCorruptedError(
+          forKey: .profiles,
+          in: container,
+          debugDescription: "profiles key present but no profile could be decoded"
+        )
+      }
       profiles = decodedProfiles
       let requestedID = try? container.decodeIfPresent(UUID.self, forKey: .activeProfileID)
       if let requestedID,
