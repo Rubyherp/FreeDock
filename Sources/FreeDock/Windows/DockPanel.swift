@@ -415,13 +415,19 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   }
 
   /// Enables slide-away auto-hide only when this dock rests on a screen edge.
-  func updateAutoHideEdge() {
+  ///
+  /// `restingFrame` is for a caller that has just begun a snap animation: in
+  /// that run-loop turn `frame` is still the frame the panel is animating away
+  /// from, so a dock dropped slightly off an edge would measure its edge
+  /// distance against the wrong frame and lose auto-hide entirely. Callers
+  /// that are not animating pass `nil` and keep the live frame.
+  func updateAutoHideEdge(restingFrame: NSRect? = nil) {
     guard autoHideWhenDocked,
       !isAutoHidden,
       let visibleFrame = activeScreen?.visibleFrame
     else { return }
 
-    let currentFrame = frame
+    let currentFrame = restingFrame ?? frame
     shownFrame = currentFrame
 
     let candidates: [(DockScreenEdge, CGFloat)] = [
