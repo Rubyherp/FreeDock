@@ -15,6 +15,15 @@ name: CodeQL
 # - Swift needs an actual build. `swift build` after `init` with
 #   `build-mode: manual` is what produces the database; there is no .xcodeproj
 #   for autobuild to find.
+#
+# Swift is **on demand only** as of this commit. Measured on main at 3aa85ab
+# (the four app PRs merged): "Build Swift package" never finished — one run was
+# killed by the 60 minute job timeout after ~65 minutes in that step, a second
+# was cancelled at 7 minutes in, and both stalled in the same place. That tree
+# builds and passes Lint/Test/Package on macos-15, so it is the CodeQL
+# instrumented build that stalls, not the code. Until that is measured properly,
+# `actions` keeps running on push and schedule, and Swift runs only when
+# dispatched deliberately (`gh workflow run codeql.yml`).
 on:
   push:
     branches: [main]
@@ -31,26 +40,16 @@ permissions:
   contents: read
 
 jobs:
-  analyze:
-    name: Analyze (${{ matrix.language }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+  # Runs on every trigger: push to main, the weekly schedule, and dispatch.
+  analyze-actions:
+    name: Analyze (actions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Uploading SARIF is the only write this job needs.
     permissions:
       contents: read
       actions: read
       security-events: write
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: swift
-            runner: macos-15
-            build-mode: manual
-          - language: actions
-            runner: ubuntu-latest
-            build-mode: none
 
     steps:
       - name: Checkout repository
@@ -61,16 +60,44 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
+          languages: actions
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: '/language:actions'
+
+  # Dispatch only — see the header. A job-level `if` cannot read `matrix`, so
+  # Swift is its own job rather than a matrix entry; that also satisfies the
+  # one-language-per-job rule `build-mode` requires.
+  analyze-swift:
+    name: Analyze (swift)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: swift
+          build-mode: manual
 
       # Swift extraction reads the compiler invocations, so the package has to
       # be built under the instrumented toolchain that `init` installed.
       - name: Build Swift package
-        if: matrix.build-mode == 'manual'
         run: swift build -c debug
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
-          category: '/language:${{ matrix.language }}'
+          category: '/language:swift'
