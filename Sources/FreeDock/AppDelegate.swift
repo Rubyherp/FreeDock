@@ -85,6 +85,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     itemDragCoordinator.onSessionEnded = { [weak self] _ in
       self?.endDockItemDragInteraction()
     }
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(shortcutsResumedAfterRecording),
+      name: GlobalShortcutManager.recordingEnded,
+      object: nil
+    )
 
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     if let image = NSImage(
@@ -564,7 +570,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @discardableResult
   func configureGlobalShortcutsIfNeeded() -> Bool {
     let settings = configManager.config.globalShortcuts
-    if registeredShortcutSettings == settings {
+    // A registration that failed after the settings were stored must not count
+    // as configured, or the next attempt short-circuits and the warning never
+    // appears.
+    if registeredShortcutSettings == settings, !shortcutManager.hasRegistrationFailures {
       return true
     }
 
@@ -620,6 +629,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       registeredShortcutSettings = settings
     }
     return didRegister
+  }
+
+  /// Shortcut recording suspends the manager, so every `register` during a
+  /// capture reports success without touching the hot-key table — the real
+  /// attempt happens when recording ends and its result used to be discarded.
+  /// Re-running configuration after the resume replaces that claim with the
+  /// truth, which is what fills the "already in use" warning.
+  @objc private func shortcutsResumedAfterRecording() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.registeredShortcutSettings = nil
+      _ = self.configureGlobalShortcutsIfNeeded()
+      self.refreshPreferencesSnapshot()
+    }
   }
 
   func applyGlobalShortcuts(
@@ -760,6 +783,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       closeFolderStack(for: id)
       cancelDockResizeWork(for: id)
       pendingAutoHideUpdates.removeValue(forKey: id)
+      // A destroyed panel must not leave its window preview, its event monitors
+      // or a `.presented` hover session behind.
+      windowPreviewController.close(resetNativeController: true)
       panel.tearDown()
       dockPanels.removeValue(forKey: id)
       dockStates.removeValue(forKey: id)
@@ -835,6 +861,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     closeFolderStack(for: id)
     cancelDockResizeWork(for: id)
     pendingAutoHideUpdates.removeValue(forKey: id)
+    // A destroyed panel must not leave its window preview, its event monitors
+    // or a `.presented` hover session behind.
+    windowPreviewController.close(resetNativeController: true)
     dockPanels[id]?.tearDown()
     dockPanels.removeValue(forKey: id)
     dockStates.removeValue(forKey: id)
@@ -883,14 +912,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       on: screen
     )
     panel.setFrame(dockedFrame, display: true, animate: true)
-    _ = persistPanelPlacement(panel, userInitiated: false)
-    configManager.save()
-    refreshPreferencesSnapshot()
 
+    // Persist after the animation settles. Reading `frameForPersistence` in the
+    // same turn as an animated `setFrame` stores the pre-move origin, so the dock
+    // would reopen where it was before the command that moved it.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
       [weak self, weak panel] in
       guard let self, let panel else { return }
       self.updateAutoHideGeometry(for: panel)
+      _ = self.persistPanelPlacement(panel, userInitiated: false)
+      self.configManager.save()
+      self.refreshPreferencesSnapshot()
       panel.scheduleAutoHide()
     }
   }
@@ -1036,13 +1068,29 @@ extension AppDelegate: DockPanelDelegate {
         effectiveDisplayID: display.id,
         isUsingFallback: false
       )
-      updateAutoHideGeometry(for: panel, on: display)
+      updateAutoHideGeometry(for: panel, on: display, restingFrame: snapped)
     } else {
-      updateAutoHideGeometry(for: panel)
+      updateAutoHideGeometry(for: panel, restingFrame: snapped)
     }
     _ = persistPanelPlacement(panel, userInitiated: true)
     configManager.save()
     refreshPreferencesSnapshot()
+  }
+
+  /// `updateAutoHideGeometry(for:on:)` decides the auto-hide edge from the
+  /// panel's live frame. Right after `setFrame(_:display:animate:)` that frame
+  /// is still the one the panel is animating away from, so a dock dropped
+  /// slightly off an edge would compute no edge, never schedule auto-hide, and
+  /// persist its unsnapped position. Re-deciding the edge from `restingFrame`
+  /// keeps the dock docked; every other caller passes no resting frame and is
+  /// unaffected.
+  func updateAutoHideGeometry(
+    for panel: DockPanel,
+    on preferredDisplay: DockDisplayDescriptor? = nil,
+    restingFrame: NSRect
+  ) {
+    updateAutoHideGeometry(for: panel, on: preferredDisplay)
+    panel.updateAutoHideEdge(restingFrame: restingFrame)
   }
 
   func dockPanelDidResignKey(_ panel: DockPanel) {
