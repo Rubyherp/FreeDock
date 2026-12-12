@@ -22,8 +22,10 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
         hideInFullscreen ? [.canJoinAllSpaces] : [.canJoinAllSpaces, .fullScreenAuxiliary]
     }
   }
-  private var edgeMouseMonitor: Any?
-  private var localEdgeMouseMonitor: Any?
+  // `nonisolated(unsafe)` only so `deinit` can uninstall the taps it owns; every
+  // read and write still happens on the main actor.
+  nonisolated(unsafe) private var edgeMouseMonitor: Any?
+  nonisolated(unsafe) private var localEdgeMouseMonitor: Any?
   private var delayedReveal: DispatchWorkItem?
   var allowedAutoHideEdges = Set(DockScreenEdge.allCases)
   var autoHideWhenDocked = true {
@@ -46,7 +48,14 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
   private var revealCompletionWorkItem: DispatchWorkItem?
   private var autoHideEdge: DockScreenEdge?
   private var shownFrame: NSRect?
-  private var isAutoHidden = false
+  /// Edge tracking is only useful while the dock is hidden, so the monitors are
+  /// installed while this is true and removed as soon as it is false.
+  private var isAutoHidden = false {
+    didSet {
+      guard oldValue != isAutoHidden else { return }
+      if isAutoHidden { installEdgeTracking() } else { removeEdgeTracking() }
+    }
+  }
   private var isAutoHideRevealInProgress = false
   private var isUserMovingWindow = false
   private var moveCompletionWorkItem: DispatchWorkItem?
@@ -133,16 +142,6 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     // the transparent magnification headroom as a second, rectangular border.
     hasShadow = false
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    edgeMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged])
-    { [weak self] _ in
-      MainActor.assumeIsolated { self?.trackHiddenEdge() }
-    }
-    localEdgeMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [
-      .mouseMoved, .leftMouseDragged,
-    ]) { [weak self] event in
-      self?.trackHiddenEdge()
-      return event
-    }
     isMovableByWindowBackground = false
     titleVisibility = .hidden
     titlebarAppearsTransparent = true
@@ -511,6 +510,39 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     setFrame(restingFrame, display: true)
   }
 
+  /// Hooks the mouse-move events that watch for a hover on the hidden edge.
+  /// Idempotent: monitors already installed are left alone.
+  private func installEdgeTracking() {
+    if edgeMouseMonitor == nil {
+      edgeMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
+        .mouseMoved, .leftMouseDragged,
+      ]) { [weak self] _ in
+        MainActor.assumeIsolated { self?.trackHiddenEdge() }
+      }
+    }
+    if localEdgeMouseMonitor == nil {
+      localEdgeMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [
+        .mouseMoved, .leftMouseDragged,
+      ]) { [weak self] event in
+        self?.trackHiddenEdge()
+        return event
+      }
+    }
+  }
+
+  /// Unhooks the edge monitors. Safe to call when none are installed, and safe
+  /// to call twice.
+  private func removeEdgeTracking() {
+    if let edgeMouseMonitor {
+      NSEvent.removeMonitor(edgeMouseMonitor)
+      self.edgeMouseMonitor = nil
+    }
+    if let localEdgeMouseMonitor {
+      NSEvent.removeMonitor(localEdgeMouseMonitor)
+      self.localEdgeMouseMonitor = nil
+    }
+  }
+
   private func trackHiddenEdge() {
     guard isAutoHidden, let edge = autoHideEdge, let visible = activeScreen?.visibleFrame,
       let resting = shownFrame
@@ -628,10 +660,7 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
 
   func tearDown() {
     delayedReveal?.cancel()
-    if let edgeMouseMonitor { NSEvent.removeMonitor(edgeMouseMonitor) }
-    if let localEdgeMouseMonitor { NSEvent.removeMonitor(localEdgeMouseMonitor) }
-    edgeMouseMonitor = nil
-    localEdgeMouseMonitor = nil
+    removeEdgeTracking()
     hideWorkItem?.cancel()
     revealCompletionWorkItem?.cancel()
     moveCompletionWorkItem?.cancel()
@@ -664,6 +693,14 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     orderOut(nil)
     contentView = nil
     close()
+  }
+
+  deinit {
+    // Belt and braces: a panel dropped without `tearDown()` must not leave its
+    // event taps alive, because they hold nothing of ours but still fire on
+    // every mouse move.
+    if let edgeMouseMonitor { NSEvent.removeMonitor(edgeMouseMonitor) }
+    if let localEdgeMouseMonitor { NSEvent.removeMonitor(localEdgeMouseMonitor) }
   }
 
   private var dockContainer: DockContainerView? {
