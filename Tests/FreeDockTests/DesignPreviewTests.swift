@@ -33,24 +33,21 @@ func renderPreferencesDesign() throws {
     .appendingPathComponent("output/design", isDirectory: true)
   try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-  for (name, scheme, width, height, page, tab) in [
-    (
-      "appearance-light", ColorScheme.light, 940.0, 740.0, PreferencesPage.dock,
-      DockSettingsTab.appearance
-    ),
-    ("appearance-dark", .dark, 940, 740, .dock, .appearance),
-    ("compact-light", .light, 820, 640, .dock, .appearance),
-    ("layout-light", .light, 940, 740, .dock, .layout),
-    ("content-light", .light, 940, 740, .dock, .content),
-    ("app-settings-light", .light, 940, 740, .application, .appearance),
-    ("privacy-light", .light, 820, 640, .application, .appearance),
-    ("details-light", .light, 820, 640, .dock, .appearance),
-    ("vertical-light", .light, 940, 740, .dock, .appearance),
+  for (name, scheme, width, height, pane) in [
+    ("appearance-light", ColorScheme.light, 940.0, 740.0, PreferencesPane.appearance),
+    ("appearance-dark", .dark, 940, 740, .appearance),
+    ("compact-light", .light, 820, 640, .appearance),
+    ("layout-light", .light, 940, 740, .layout),
+    ("content-light", .light, 940, 740, .content),
+    ("behavior-light", .light, 940, 740, .behavior),
+    ("general-light", .light, 940, 740, .general),
+    ("privacy-light", .light, 820, 640, .privacy),
+    ("details-light", .light, 820, 640, .appearance),
+    ("vertical-light", .light, 940, 740, .appearance),
   ] {
     store.selectedDockID = name == "vertical-light" ? focus.id : everyday.id
     let root = DockPreferencesView(
-      store: store, page: page, dockTab: tab,
-      appTab: name == "privacy-light" ? .privacy : .general,
+      store: store, pane: pane,
       expandedAppearanceDetails: name == "details-light"
     )
     .environment(\.colorScheme, scheme)
