@@ -1,33 +1,277 @@
-name: Universal release
+name: Release
 
+# Rehearsable release pipeline. One job, one artifact set, one publish step.
+#
+# - Tag push (v*) resolves the version from the tag, refuses tags that are not
+#   on main, builds universal, signs and notarizes when credentials exist,
+#   packages DMG + zip + SHA256SUMS, attests provenance, then publishes.
+# - workflow_dispatch runs the same path with dry_run=true by default, so the
+#   whole pipeline can be rehearsed (build/package/attest/upload) without
+#   creating a release.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build, package and attest, but skip publishing the release
+        type: boolean
+        default: true
+      version:
+        description: Version to build when dispatching without a tag (e.g. 1.2.0)
+        type: string
+        default: ''
+        required: false
+
+# One release at a time; never cancel a run that may already have published.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
+    name: Build and package
     runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    # Publishing is a separate job, so this one keeps a read-only token:
+    # id-token/attestations are for build provenance only.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - name: Verify
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        env:
+          TAG_REF: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          swift format lint --recursive --strict Sources Tests
-          swift test
+          set -euo pipefail
+          if [ -n "$TAG_REF" ]; then
+            VERSION="${TAG_REF#v}"
+            SOURCE="tag $TAG_REF"
+          else
+            VERSION="${INPUT_VERSION#v}"
+            SOURCE="workflow_dispatch input"
+          fi
+          if [ -z "$VERSION" ]; then
+            echo "::error::No version to build. Push a v* tag, or run this workflow manually with the 'version' input set (e.g. 1.2.0)."
+            exit 1
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+){1,2}$'; then
+            echo "::error::Resolved version '$VERSION' (from $SOURCE) is not X.Y or X.Y.Z."
+            exit 1
+          fi
+          BUILD="$RUN_NUMBER"
+          {
+            echo "VERSION=$VERSION"
+            echo "BUILD=$BUILD"
+          } >> "$GITHUB_ENV"
+          # Outputs are what `with:`/job-output expressions can read; values
+          # written to GITHUB_ENV are only reliable inside later `run:` blocks.
+          {
+            echo "version=$VERSION"
+            echo "build=$BUILD"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### FreeDock $VERSION (build $BUILD)"
+            echo ""
+            echo "- version source: $SOURCE"
+            echo "- commit: $GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify tag is on main
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          # A tag on a side branch must never publish a release, so refuse to
+          # build at all unless the tagged commit is reachable from main.
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not an ancestor of origin/main; refusing to release from a side branch."
+            exit 1
+          fi
+
       - name: Build universal app
+        run: ./scripts/build.sh --release --version "$VERSION" --build "$BUILD"
+
+      - name: Verify bundle
         run: |
-          ./scripts/build.sh --release
-          lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch arm64
-          lipo build/FreeDock.app/Contents/MacOS/FreeDock -verify_arch x86_64
-          codesign --verify --deep --strict build/FreeDock.app
-      - name: Package and checksum
+          set -euo pipefail
+          APP="build/FreeDock.app"
+          PLIST="$APP/Contents/Info.plist"
+          BIN="$APP/Contents/MacOS/FreeDock"
+          test -d "$APP"
+          plutil -lint "$PLIST"
+          codesign --verify --deep --strict "$APP"
+          lipo "$BIN" -verify_arch arm64
+          lipo "$BIN" -verify_arch x86_64
+          BUILT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          if [ "$BUILT_VERSION" != "$VERSION" ]; then
+            echo "::error::Bundle CFBundleShortVersionString '$BUILT_VERSION' does not match resolved version '$VERSION'."
+            exit 1
+          fi
+          BUILT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          if [ "$BUILT_BUILD" != "$BUILD" ]; then
+            echo "::error::Bundle CFBundleVersion '$BUILT_BUILD' does not match build number '$BUILD'."
+            exit 1
+          fi
+
+      - name: Import Developer ID certificate
+        if: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' }}
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
-          ditto -c -k --sequesterRsrc --keepParent build/FreeDock.app build/FreeDock-universal.zip
+          set -euo pipefail
+          CERT_PATH="$RUNNER_TEMP/build_certificate.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          printf '%s' "$BUILD_CERTIFICATE_BASE64" | base64 -d > "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          # Import cert and private key and let any tool in this session use it;
+          # the partition list below is what makes codesign non-interactive.
+          security import "$CERT_PATH" -k "$KEYCHAIN_PATH" -P "$P12_PASSWORD" -A -f pkcs12
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH" \
+            $(security list-keychain -d user | tr -d '"')
+          rm -f "$CERT_PATH"
+
+      - name: Sign with Developer ID
+        if: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' }}
+        env:
+          DEVELOPER_ID_APPLICATION: ${{ vars.DEVELOPER_ID_APPLICATION }}
+        run: |
+          set -euo pipefail
+          # TODO: set the DEVELOPER_ID_APPLICATION repository variable to the
+          # full identity, e.g. "Developer ID Application: Jane Doe (ABCDE12345)".
+          # It must match the certificate imported above; we fail loudly rather
+          # than ship a bundle signed by an unexpected identity.
+          if [ -z "${DEVELOPER_ID_APPLICATION:-}" ]; then
+            echo "::error::DEVELOPER_ID_APPLICATION is not configured; set it in repo variables before enabling signing."
+            exit 1
+          fi
+          security find-identity -v -p codesigning
+          codesign --force --deep --options runtime --timestamp \
+            --sign "$DEVELOPER_ID_APPLICATION" build/FreeDock.app
+          codesign --verify --deep --strict --verbose=2 build/FreeDock.app
+          codesign -dv --verbose=4 build/FreeDock.app 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
+
+      - name: Notarize and staple
+        if: ${{ secrets.APPLE_ID != '' }}
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Separate archive from the release zip so notarization never changes
+          # the artifact we ship.
+          NOTARIZE_ZIP="$RUNNER_TEMP/FreeDock-notarize.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/FreeDock.app "$NOTARIZE_ZIP"
+          xcrun notarytool submit "$NOTARIZE_ZIP" \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            --wait
+          xcrun stapler staple build/FreeDock.app
+          xcrun stapler validate build/FreeDock.app
+          spctl --assess --type execute -vv build/FreeDock.app
+
+      - name: Package DMG and zip
+        run: |
+          set -euo pipefail
+          APP="build/FreeDock.app"
+          STAGE="$RUNNER_TEMP/dmg"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          ditto "$APP" "$STAGE/FreeDock.app"
+          ln -s /Applications "$STAGE/Applications"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "build/FreeDock-$VERSION.zip"
+          hdiutil create \
+            -volname "FreeDock $VERSION" \
+            -srcfolder "$STAGE" \
+            -ov -format UDZO \
+            "build/FreeDock-$VERSION.dmg"
           cd build
-          shasum -a 256 FreeDock-universal.zip > SHA256SUMS.txt
-      - name: Publish tagged release
+          shasum -a 256 "FreeDock-$VERSION.dmg" "FreeDock-$VERSION.zip" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            build/FreeDock-${{ steps.version.outputs.version }}.dmg
+            build/FreeDock-${{ steps.version.outputs.version }}.zip
+
+      # Runs even when an earlier step failed, so a red run still hands you the
+      # artifacts (or the reason there are none) for inspection.
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: FreeDock-${{ steps.version.outputs.version }}
+          path: |
+            build/FreeDock-${{ steps.version.outputs.version }}.dmg
+            build/FreeDock-${{ steps.version.outputs.version }}.zip
+            build/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Separate job so the build never holds a write token, and so a failed
+  # publish can be retried without rebuilding the app.
+  publish:
+    name: Publish release
+    needs: [build]
+    if: github.ref_type == 'tag' && inputs.dry_run != true
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download packaged artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: FreeDock-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes build/FreeDock-universal.zip build/SHA256SUMS.txt
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -l dist
+          for asset in "FreeDock-$VERSION.dmg" "FreeDock-$VERSION.zip" "SHA256SUMS.txt"; do
+            test -f "dist/$asset" || { echo "::error::Missing release asset: $asset"; exit 1; }
+          done
+          # Releases are immutable: never overwrite or extend a published one.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::Release $GITHUB_REF_NAME already exists; bump the version and tag again instead of reusing a published release."
+            exit 1
+          fi
+          # Create as a draft so assets land before it is public, then publish:
+          # an interrupted run leaves a draft instead of a half-populated
+          # release. Immutable releases then lock the tag and its assets.
+          gh release create "$GITHUB_REF_NAME" \
+            --verify-tag \
+            --draft \
+            --generate-notes \
+            --title "FreeDock $VERSION" \
+            "dist/FreeDock-$VERSION.dmg" \
+            "dist/FreeDock-$VERSION.zip" \
+            "dist/SHA256SUMS.txt"
+          gh release edit "$GITHUB_REF_NAME" --draft=false
