@@ -196,8 +196,10 @@ extension AppDelegate {
     )
     supportItem.target = self
     menu.addItem(supportItem)
+    // macOS 13 renamed this item: the window is "FreeDock Settings", so the
+    // command is "Settings…" rather than the older "Preferences…".
     let preferencesItem = NSMenuItem(
-      title: "Preferences…",
+      title: "Settings…",
       action: #selector(showPreferences),
       keyEquivalent: ","
     )
