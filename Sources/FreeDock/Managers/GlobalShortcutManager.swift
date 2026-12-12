@@ -26,6 +26,15 @@ final class GlobalShortcutManager: @unchecked Sendable {
   private var recordingObservers: [NSObjectProtocol] = []
   private var isSuspended = false
 
+  /// Identifiers whose most recent registration attempt was refused (for
+  /// example a chord already owned by macOS or another app). The value always
+  /// describes the current state of the live hot key table, not history: a
+  /// successful retry removes its id. Callers use it to decide whether a
+  /// shortcut set is genuinely installed before caching it as registered.
+  private(set) var failedShortcutIDs: Set<UInt32> = []
+
+  var hasRegistrationFailures: Bool { !failedShortcutIDs.isEmpty }
+
   static let recordingBegan = Notification.Name("FreeDockShortcutRecordingBegan")
   static let recordingEnded = Notification.Name("FreeDockShortcutRecordingEnded")
 
@@ -54,12 +63,29 @@ final class GlobalShortcutManager: @unchecked Sendable {
     isSuspended = suspended
     for reference in hotKeyReferences { UnregisterEventHotKey(reference) }
     hotKeyReferences.removeAll()
-    if !suspended {
-      for (id, binding) in bindings {
-        if let action = actions[id] {
-          register(id: id, keyCode: binding.0, modifiers: binding.1, action: action)
-        }
-      }
+    guard !suspended else {
+      // Everything is unregistered now, so no earlier failure is meaningful.
+      failedShortcutIDs.removeAll()
+      return
+    }
+    // Iterate a snapshot: `register` mutates `bindings` (and `hotKeyReferences`)
+    // while we walk it, so reading the stored property directly would alias a
+    // collection that is being modified during iteration.
+    let pending = bindings
+    var failed: Set<UInt32> = []
+    for (id, binding) in pending {
+      guard let action = actions[id] else { continue }
+      let registered = register(
+        id: id,
+        keyCode: binding.0,
+        modifiers: binding.1,
+        action: action
+      )
+      if !registered { failed.insert(id) }
+    }
+    if !failed.isEmpty {
+      let ids = failed.sorted().map(String.init).joined(separator: ", ")
+      NSLog("FreeDock could not re-register global shortcuts after recording: ids \(ids)")
     }
   }
 
@@ -71,6 +97,7 @@ final class GlobalShortcutManager: @unchecked Sendable {
     hotKeyReferences.removeAll()
     actions.removeAll()
     bindings.removeAll()
+    failedShortcutIDs.removeAll()
   }
 
   @discardableResult
@@ -81,9 +108,14 @@ final class GlobalShortcutManager: @unchecked Sendable {
     modifiers: UInt32 = GlobalShortcutManager.standardModifiers,
     action: @escaping @MainActor () -> Void
   ) -> Bool {
-    guard eventHandler != nil else { return false }
+    guard eventHandler != nil else {
+      failedShortcutIDs.insert(id)
+      return false
+    }
     bindings[id] = (keyCode, modifiers)
     actions[id] = action
+    // While suspended nothing is registered; the binding is queued and the
+    // resume path reports whatever macOS refuses to hand back.
     if isSuspended { return true }
 
     var reference: EventHotKeyRef?
@@ -97,9 +129,12 @@ final class GlobalShortcutManager: @unchecked Sendable {
       &reference
     )
 
-    guard status == noErr, let reference else { return false }
+    guard status == noErr, let reference else {
+      failedShortcutIDs.insert(id)
+      return false
+    }
+    failedShortcutIDs.remove(id)
     hotKeyReferences.append(reference)
-    actions[id] = action
     return true
   }
 
