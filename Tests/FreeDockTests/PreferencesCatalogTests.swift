@@ -75,11 +75,13 @@ struct PreferencesCatalogTests {
     #expect(
       escaping == [
         "Clear Recent Files history",
+        "Copy to other docks",
         "Export current profile",
         "Import profile",
         "Quick Launch searches all docks",
         "Save current appearance theme",
         "Saved themes",
+        "Switch profiles",
       ])
   }
 

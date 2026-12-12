@@ -86,6 +86,10 @@ enum PreferencesCatalog {
     .init("Hide delay", in: .behavior, keywords: "wait timeout slide"),
     .init("Reveal delay", in: .behavior, keywords: "wait timeout show"),
     .init("Hide in fullscreen apps", in: .behavior, keywords: "fullscreen video games"),
+    .init("Reset to defaults", in: .behavior, keywords: "restore defaults reset dock"),
+    .init(
+      "Copy to other docks", in: .behavior, scope: .profile,
+      keywords: "apply duplicate settings other docks"),
     .init(
       "Quick Launch searches all docks", in: .behavior, scope: .profile,
       keywords: "quick launch search scope profile"),
@@ -95,7 +99,8 @@ enum PreferencesCatalog {
     .init("Show or hide docks", in: .general, keywords: "shortcut hotkey global toggle"),
     .init("Quick Launch", in: .general, keywords: "shortcut hotkey global search"),
     .init(
-      "Switch profiles", in: .general, keywords: "shortcut hotkey profile per profile"),
+      "Switch profiles", in: .general, scope: .profile,
+      keywords: "shortcut hotkey profile per profile"),
 
     // Profiles
     .init("Add Application", in: .profiles, keywords: "automation rule app activate"),
