@@ -168,10 +168,13 @@ extension DockPreferencesView {
 
       Divider()
 
+      // One recent-file list serves every dock, so this action leaves the dock's scope.
       actionRow(
         title: "Clear Recent Files history",
         description: "Removes FreeDock’s local recent-file list without deleting any files.",
-        buttonTitle: "Clear…"
+        buttonTitle: "Clear…",
+        scope: .application,
+        pane: .content
       ) {
         store.perform(.clearRecentFiles)
       }

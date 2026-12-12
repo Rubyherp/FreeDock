@@ -40,11 +40,14 @@ extension DockPreferencesView {
 
       Divider()
 
+      // This row moves one profile, not the whole configuration the pane otherwise backs up.
       actionRow(
         title: "Export current profile",
         description:
           "Share “\(store.activeProfileName)” with its docks, automation rules, custom artwork, and shortcut.",
-        buttonTitle: "Export…"
+        buttonTitle: "Export…",
+        scope: .profile,
+        pane: .backups
       ) {
         store.perform(.exportActiveProfile)
       }
@@ -54,7 +57,9 @@ extension DockPreferencesView {
       actionRow(
         title: "Import profile",
         description: "Add one profile without replacing your existing profiles or local history.",
-        buttonTitle: "Import…"
+        buttonTitle: "Import…",
+        scope: .profile,
+        pane: .backups
       ) {
         store.perform(.importProfile)
       }
