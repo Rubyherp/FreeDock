@@ -1,30 +1,47 @@
 import AppKit
 import SwiftUI
 
-/// Reports a SwiftUI view's rect in screen coordinates.
+/// Reads a SwiftUI view's screen rect via AppKit, and keeps the dock's published
+/// geometry honest without making the pointer pay for it.
 ///
-/// This runs on every SwiftUI update of the view it is attached to — and while
-/// the pointer moves, that is once per pointer sample per dock item. The rect is
-/// therefore read synchronously and published to SwiftUI only when it actually
-/// changed; the previous unconditional `DispatchQueue.main.async` queued one
-/// block per item per sample, whether or not anything had moved.
+/// Every item cell installs one of these, and layout changes arrive in bursts. A
+/// plain `DispatchQueue.main.async` per update queues one hop per cell per burst,
+/// so requests are coalesced: at most one hop is ever outstanding, it publishes
+/// the newest rect, and it stays silent when the rect is unchanged. The window
+/// move observer covers the move that no layout pass announces — dragging the
+/// panel — since without it every cell would keep reporting its pre-drag rect.
 struct ScreenRectReader: NSViewRepresentable {
   let onRect: (NSRect) -> Void
 
-  func makeNSView(context _: Context) -> ReaderView {
-    let view = ReaderView()
-    view.onRect = onRect
-    return view
+  func makeNSView(context _: Context) -> ProbeView {
+    ProbeView()
   }
 
-  func updateNSView(_ view: ReaderView, context _: Context) {
-    view.onRect = onRect
-    view.publishIfNeeded()
+  /// The hop is kept because layout may not have settled yet; `onRect` is not
+  /// called from inside the view update.
+  func updateNSView(_ nsView: ProbeView, context _: Context) {
+    nsView.onRect = onRect
+    nsView.requestReport()
   }
 
-  final class ReaderView: NSView {
-    var onRect: (NSRect) -> Void = { _ in }
-    private var lastRect: NSRect?
+  final class ProbeView: NSView {
+    var onRect: ((NSRect) -> Void)?
+
+    /// Set while a main-queue hop is outstanding. Later requests are superseded
+    /// rather than queued, because the hop reads the bounds when it runs.
+    private var isReportQueued = false
+    /// A report was wanted but the view had no window. It is held until the view
+    /// lands in a window instead of being dropped forever.
+    private var isReportDeferred = false
+    private var lastReportedRect: NSRect?
+
+    func requestReport() {
+      guard !isReportQueued else { return }
+      isReportQueued = true
+      DispatchQueue.main.async { [weak self] in
+        self?.report()
+      }
+    }
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
@@ -41,7 +58,9 @@ struct ScreenRectReader: NSViewRepresentable {
           object: window
         )
       }
-      publishIfNeeded()
+      guard window != nil, isReportDeferred else { return }
+      isReportDeferred = false
+      requestReport()
     }
 
     deinit {
@@ -49,20 +68,21 @@ struct ScreenRectReader: NSViewRepresentable {
     }
 
     @objc private func windowDidMove() {
-      publishIfNeeded()
+      requestReport()
     }
 
-    func publishIfNeeded() {
-      guard let window else { return }
-      let rect = window.convertToScreen(convert(bounds, to: nil))
-      guard rect != lastRect else { return }
-      lastRect = rect
-      // Publish after layout settles, and drop the publish if the rect moved on
-      // again in the meantime.
-      DispatchQueue.main.async { [weak self] in
-        guard let self, rect == self.lastRect else { return }
-        self.onRect(rect)
+    private func report() {
+      isReportQueued = false
+      guard let window else {
+        // No window yet: retry when `viewDidMoveToWindow` fires, so the rect is
+        // not lost even if no further update arrives.
+        isReportDeferred = true
+        return
       }
+      let rect = window.convertToScreen(convert(bounds, to: nil))
+      guard rect != lastReportedRect else { return }
+      lastReportedRect = rect
+      onRect?(rect)
     }
   }
 }
