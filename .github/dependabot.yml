@@ -1,0 +1,23 @@
+# Every action in this repository is pinned to a full commit SHA, so Dependabot
+# is the only thing that keeps those pins fresh and surfaces when an upstream
+# pin starts lagging. All action bumps are grouped into a single PR so the
+# weekly review cost stays at one update instead of one per action.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "Asia/Singapore"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+      - "github-actions"
+    groups:
+      actions:
+        patterns:
+          - "*"

@@ -145,9 +145,11 @@ make release           # Build an optimized, ad-hoc-signed app
 
 ## macOS security notice
 
-FreeDock’s local builds are ad-hoc signed because the project does not currently use a paid Apple Developer account. macOS may warn that the developer cannot be verified, and Accessibility or Screen Recording permission may need to be granted again after rebuilding the executable.
+FreeDock’s local builds are ad-hoc signed because the project does not currently use a paid Apple Developer account. Accessibility or Screen Recording permission may need to be granted again after each rebuild, because the grant is keyed to the binary’s signature.
 
-This does not affect the source code or MIT license, but it is less convenient than a signed and notarized release. Review the source and build it locally if you prefer.
+There is no prebuilt download: build from source as above. That matters more since macOS 26, which blocks unsigned or ad-hoc-signed apps that arrive with a quarantine flag — clearing the attribute or right-clicking to open no longer gets past Gatekeeper, so a downloaded ad-hoc build simply will not launch. A locally built copy has no quarantine flag and runs normally.
+
+This does not affect the source code or MIT license. A signed and notarized release needs a Developer ID; the release workflow already supports it and skips those steps when the credentials are absent.
 
 ## Getting started
 
