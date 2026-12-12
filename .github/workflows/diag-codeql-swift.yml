@@ -38,7 +38,7 @@ jobs:
   instrumented-build:
     name: CodeQL-instrumented build
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,13 +53,21 @@ jobs:
 
       - name: Instrumented build with a hard cap
         run: |
+          # macOS has no `timeout` in the base image; coreutils provides
+          # gtimeout, which is what makes the 40 minute cap real.
+          brew install coreutils >/dev/null 2>&1 || true
           set -o pipefail
           echo "start $(date -u +%FT%TZ)"
           rc=0
-          timeout 1500 swift build -c debug -v > /tmp/build-verbose.log 2>&1 || rc=$?
-          echo "end $(date -u +%FT%TZ) rc=$rc"
+          if command -v gtimeout >/dev/null; then
+            gtimeout 2400 swift build -c debug -v > /tmp/build-verbose.log 2>&1 || rc=$?
+          else
+            swift build -c debug -v > /tmp/build-verbose.log 2>&1 || rc=$?
+          fi
+          echo "end $(date -u +%FT%TZ) rc=$rc (124 = cap hit)"
           echo "output lines: $(wc -l < /tmp/build-verbose.log)"
           echo "--- last 30 lines ---"
           tail -30 /tmp/build-verbose.log
-          echo "--- files being compiled, last 10 ---"
+          echo "--- compiler invocations, last 10 ---"
           grep -E "swift-frontend|Compiling|extractor" /tmp/build-verbose.log | tail -10 || true
+          echo "--- files compiled so far: $(grep -c 'swift-frontend' /tmp/build-verbose.log) ---"
