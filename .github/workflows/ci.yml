@@ -60,11 +60,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
-          # Hash the sources too: the package has zero dependencies, so
-          # hashing Package.swift alone would pin one key forever.
-          key: ${{ runner.os }}-swift-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'Tests/**/*.swift') }}
+          # Hash the sources, not just Package.swift: with zero dependencies that
+          # file never changes, so the key would pin one stale snapshot forever.
+          # Arch is part of the key because the Intel job builds x86_64 into the
+          # same .build path, and restoring the wrong arch poisons both sides.
+          key: ${{ runner.os }}-${{ runner.arch }}-swift-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'Tests/**/*.swift') }}
           restore-keys: |
-            ${{ runner.os }}-swift-
+            ${{ runner.os }}-${{ runner.arch }}-swift-
 
       # No preceding `swift build`: coverage is a separate build configuration,
       # so the debug build would be discarded and recompiled regardless.
@@ -131,6 +133,16 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Cold, this costs ~3m46s on the 4-core Intel runner. The cache is
+      # arch-scoped, so it never collides with the arm64 Test job.
+      - name: Restore SwiftPM build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: ${{ runner.os }}-${{ runner.arch }}-swift-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'Tests/**/*.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-swift-
 
       # The release cross-compiles x86_64 from an arm64 host, so this is the
       # only place arch-specific Swift 6 sendability/availability breaks show
