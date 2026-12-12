@@ -1,0 +1,65 @@
+name: DIAG CodeQL Swift build
+
+# THROWAWAY diagnostic, not for main. Two jobs on the same `macos-15` image:
+#   plain-build        - how long `swift build -c debug` takes with no CodeQL at all
+#   instrumented-build - the same build under `codeql-action/init`, capped at 25
+#                        minutes, with the last 200 lines of verbose output kept
+#
+# The question it answers: is the Swift analysis job slow (2-3x, fixable with a
+# bigger timeout) or stalled (fixable only by scoping or dropping the scan)?
+# No `analyze` step on purpose — nothing is uploaded, so a stalled run cannot
+# leave a "code scanning configuration error" analysis behind.
+on:
+  push:
+    branches: [diag/codeql-swift-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plain-build:
+    name: Plain swift build
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Time a plain build
+        run: |
+          set -x
+          echo "start $(date -u +%FT%TZ)"
+          /usr/bin/time -p swift build -c debug
+          echo "end $(date -u +%FT%TZ)"
+
+  instrumented-build:
+    name: CodeQL-instrumented build
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: swift
+          build-mode: manual
+
+      - name: Instrumented build with a hard cap
+        run: |
+          set -o pipefail
+          echo "start $(date -u +%FT%TZ)"
+          rc=0
+          timeout 1500 swift build -c debug -v > /tmp/build-verbose.log 2>&1 || rc=$?
+          echo "end $(date -u +%FT%TZ) rc=$rc"
+          echo "output lines: $(wc -l < /tmp/build-verbose.log)"
+          echo "--- last 30 lines ---"
+          tail -30 /tmp/build-verbose.log
+          echo "--- files being compiled, last 10 ---"
+          grep -E "swift-frontend|Compiling|extractor" /tmp/build-verbose.log | tail -10 || true
