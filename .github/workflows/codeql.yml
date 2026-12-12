@@ -1,0 +1,76 @@
+name: CodeQL
+
+# Advanced setup, scoped to main and the weekly schedule.
+#
+# Why advanced and not default setup: with Swift enabled, GitHub's default setup
+# scans on every pull request too, and a Swift build-and-extract pass costs
+# 11+ minutes on a macOS runner. The CI budget for PR feedback is ~2-3 minutes,
+# so Swift analysis lives here instead — after merge, on a schedule, or on
+# demand.
+#
+# Two hard-won details:
+# - Never cancel a Swift analysis. A cancelled run is uploaded as an
+#   "unsuccessful execution" analysis, which GitHub reports to the repository as
+#   a code scanning *configuration error*. Hence `cancel-in-progress: false`.
+# - Swift needs an actual build. `swift build` after `init` with
+#   `build-mode: manual` is what produces the database; there is no .xcodeproj
+#   for autobuild to find.
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly, Monday 03:17 UTC — offset from the Scorecard and CI schedules.
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    # Uploading SARIF is the only write this job needs.
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: swift
+            runner: macos-15
+            build-mode: manual
+          - language: actions
+            runner: ubuntu-latest
+            build-mode: none
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # Swift extraction reads the compiler invocations, so the package has to
+      # be built under the instrumented toolchain that `init` installed.
+      - name: Build Swift package
+        if: matrix.build-mode == 'manual'
+        run: swift build -c debug
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: '/language:${{ matrix.language }}'
