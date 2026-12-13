@@ -22,7 +22,7 @@
 
 ## Install
 
-There is no prebuilt download — FreeDock is ad-hoc signed, and macOS 26 refuses to launch a quarantined ad-hoc app. Build it locally in about a minute:
+There is no prebuilt download — FreeDock is ad-hoc signed, and macOS refuses to launch a quarantined ad-hoc app. Build it locally: `make bundle` takes about 15 seconds from cold on an M-series Mac, so the clone is the slow part.
 
 ```bash
 git clone https://github.com/Rubyherp/FreeDock.git
@@ -58,7 +58,7 @@ make release VERSION=1.0.0 BUILD=1   # Apple Silicon + Intel, optimised, ad-hoc 
   <img src="docs/showcase-window-switcher.png" width="880" alt="FreeDock window switcher showing live window previews of a browser beside a vertical dock">
 </p>
 
-**Native actions, real files, live stacks.** Right-click for window, file, icon, rename and removal actions; add files, folders, separators, Recent Files and Downloads; scroll a dock that overflows the screen.
+**Native actions, real files, live stacks.** Right-click a dock item for its window, file, icon and rename actions; the add menu takes files, folders, separators and stack shortcuts — Recent Files and Downloads among them.
 
 <p align="center">
   <img src="docs/showcase-app-actions.png" width="420" alt="FreeDock application context menu with window, file, icon, rename and removal actions">
@@ -68,27 +68,22 @@ make release VERSION=1.0.0 BUILD=1   # Apple Silicon + Intel, optimised, ad-hoc 
 
 **Everything reachable from the menu bar.** Switch profiles, open Quick Launch, show or hide docks, lock their positions, undo, and get to Settings without hunting for a window.
 
-<p align="center">
-  <img src="docs/showcase-menu-bar.png" width="420" alt="FreeDock menu-bar menu with profile switching, Quick Launch, dock controls, position locking, settings and quit">
-</p>
-
 ## FreeDock and the macOS Dock
 
 | | macOS Dock | FreeDock |
 | --- | --- | --- |
-| How many | One per display | Any number, per display |
-| Where | Bottom, or a side | Horizontal or vertical, each placed independently |
+| How many | One arrangement, mirrored on every display | Any number, each with its own items |
+| Where | Bottom, left or right — the same for all | Horizontal or vertical, per dock |
 | Organising | One arrangement, changed by hand | Profiles, switched by shortcut, app or display |
 | Contents | Apps, files, folders, Trash | Also separators, smart stacks, Recent Files, Downloads |
 | Windows | App-level window list | Per-window previews across Spaces and displays |
-| Look | System-fixed | Glass/light/dark, opacity, blur, corners, shadow, themes |
-| Settings | Opaque | Readable JSON at `~/.config/freedock.json`, with rotating backups |
+| Appearance | Icon size, magnification, position and minimise effect, set system-wide | Per dock: glass/light/dark, opacity, blur, corners, shadow, themes |
 
 The built-in Dock is a fine dock. FreeDock is for people who want a second one — or six.
 
 ## Features
 
-**Docks.** Unlimited horizontal or vertical docks; per-dock resize, magnification, lock, snap and auto-hide; positions restored after a display reconnects; overflow scrolling on small screens.
+**Docks.** Unlimited horizontal or vertical docks; per-dock resize, magnification, snap and auto-hide, plus one app-wide position lock; positions restored after a display reconnects; overflow scrolling on small screens.
 
 **Content.** Pin applications, documents, folders, separators, smart stacks and Trash; reorder within a dock or drag between docks (hold Option to copy); browse folder stacks in grid or list, drill in with Return and back out with `⌘←`; drop Finder files onto an app or Trash.
 
@@ -139,7 +134,7 @@ FreeDock works as a launcher without any optional macOS permission.
 | Accessibility | Discovering and focusing application windows | Only for window switching |
 | Screen Recording | Live window thumbnails | No — title and app-icon cards still work |
 
-Window discovery and focus happen locally; thumbnails live in a small memory cache and are never written to disk. Recent Files records only documents opened through FreeDock, keeps at most 50 paths, and can be cleared.
+Window discovery and focus happen locally; thumbnails live in a small memory cache and are never written to disk. Recent Files records only documents opened through FreeDock, keeps 50 by default (hard-capped at 100) and can be cleared.
 
 There is no networking code in the app: no analytics, telemetry, ads, accounts or paywalls.
 
@@ -147,7 +142,7 @@ There is no networking code in the app: no analytics, telemetry, ads, accounts o
 
 Profiles, docks, themes, shortcuts and automation live in `~/.config/freedock.json` (format 11, which reads older files). Recent files and applications live in the separate `~/.config/freedock.history.json`. Custom item artwork is deduplicated by SHA-256 in `~/.config/freedock.icons/` and embedded in exports, so a profile stays portable.
 
-Before overwriting a changed, valid configuration FreeDock rotates `freedock.json.bak`, `.bak.1` and `.bak.2`. A damaged primary file is replaced from the newest valid generation; anything earlier is restorable from **Settings → Backups**.
+Before overwriting a changed, valid configuration FreeDock rotates `freedock.json.bak`, `.bak.1` and `.bak.2`. A damaged primary file is replaced from the newest valid generation, and **Settings → Backups** offers “Restore last working configuration” — the older two generations are files you can copy back by hand.
 
 Pinned files and folders use bookmarks, so they follow Finder renames and moves. Dropping onto a folder or Downloads stack moves the file in, Option copies, and an existing destination file is never overwritten.
 
@@ -156,7 +151,7 @@ Pinned files and folders use bookmarks, so they follow Finder renames and moves.
 Builds are ad-hoc signed because the project does not use a paid Apple Developer account. Two consequences, both handled:
 
 - **Permissions can reset per build.** Accessibility and Screen Recording grants are keyed to the binary's signature, so a rebuild may need the toggle flipped again.
-- **A downloaded ad-hoc build will not launch on macOS 26.** A quarantine flag plus an ad-hoc signature is refused outright, and clearing the attribute or right-click → Open no longer gets past Gatekeeper. A locally built copy carries no quarantine flag and runs normally, which is why installation is a build.
+- **A downloaded ad-hoc build will be refused.** macOS blocks an ad-hoc-signed app that arrives carrying a quarantine flag — stricter again on macOS 26, where clearing the attribute or right-click → Open no longer helps. A locally built copy carries no quarantine flag and runs normally, which is why installation is a build.
 
 A signed, notarised release only needs a Developer ID: `.github/workflows/release.yml` already handles signing, notarisation, stapling and packaging (`FreeDock-<version>.dmg`, `.zip`, `SHA256SUMS.txt`) and skips those steps when no credentials are present. None of this touches the source or the MIT licence.
 
@@ -168,7 +163,7 @@ Actively developed. The dock, profile, organisation, window-switching, appearanc
 
 Bug reports, design feedback, documentation and focused feature proposals are all welcome — start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). For security issues please follow [SECURITY.md](SECURITY.md) rather than opening a public issue.
 
-`main` is protected: changes land through a pull request with green `Lint` and `Test`, so running `make ci` before pushing saves a round trip.
+`main` is protected: changes land through a pull request with green `Lint` and `Test`, so running `make ci` before pushing saves a round trip. One caveat — CI's Lint job also gates whitespace against the merge base, which `make ci` does not check, so a clean local run can still stop there.
 
 ## Support the project
 
