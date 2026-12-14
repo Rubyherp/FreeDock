@@ -27,7 +27,7 @@ validates the universal app bundle, but only on `main` and on `v*` tags, because
 that build is the slowest step and a pull request does not need a release
 artifact.
 
-The suite is fast (359 tests, well under a second). If it feels slow, the build
+The suite is fast (368 tests, well under a second). If it feels slow, the build
 is the cost, not the tests.
 
 ## Pull Request Guidelines
@@ -67,8 +67,9 @@ is not an ancestor of `main`, and creates the GitHub release from the packaged
 DMG, zip and `SHA256SUMS.txt`. Releases are immutable once published.
 
 Signing is optional but matters: without Developer ID credentials the bundle is
-ad-hoc signed and macOS 26 and later will refuse to launch a copy downloaded
-from a browser. The workflow skips signing and notarization steps when the
+ad-hoc signed, and Gatekeeper refuses to launch a copy downloaded from a browser
+(macOS 15 and later). A locally built copy carries no quarantine flag and runs
+normally. The workflow skips signing and notarization steps when the
 secrets are absent, so a credential-free run still exercises everything else.
 
 ## Reporting Bugs
