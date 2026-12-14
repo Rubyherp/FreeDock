@@ -151,7 +151,7 @@ Pinned files and folders use bookmarks, so they follow Finder renames and moves.
 Builds are ad-hoc signed because the project does not use a paid Apple Developer account. Two consequences, both handled:
 
 - **Permissions can reset per build.** Accessibility and Screen Recording grants are keyed to the binary's signature, so a rebuild may need the toggle flipped again.
-- **A downloaded ad-hoc build will be refused.** macOS blocks an ad-hoc-signed app that arrives carrying a quarantine flag — stricter again on macOS 26, where clearing the attribute or right-click → Open no longer helps. A locally built copy carries no quarantine flag and runs normally, which is why installation is a build.
+- **A downloaded ad-hoc build is refused on first launch.** Gatekeeper blocks a quarantined ad-hoc-signed app: macOS shows "Apple could not verify … is free of malware" with no Open button, and the only workaround is an `xattr -dr com.apple.quarantine /Applications/FreeDock.app` command. A locally built copy carries no quarantine flag and runs normally. No installer should ask you to bypass a Gatekeeper check to try it, which is why installation here is a build.
 
 A signed, notarised release only needs a Developer ID: `.github/workflows/release.yml` already handles signing, notarisation, stapling and packaging (`FreeDock-<version>.dmg`, `.zip`, `SHA256SUMS.txt`) and skips those steps when no credentials are present. None of this touches the source or the MIT licence.
 
