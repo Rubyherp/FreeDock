@@ -85,9 +85,10 @@ struct ConfigDurabilityTests {
 
     let config = try ConfigFileCodec.decode(data)
     let dock = try firstDock(config)
+    let profile = try #require(config.profiles.first)
 
     #expect(config.profiles.count == 1)
-    #expect(config.profiles[0].docks.count == 1)
+    #expect(profile.docks.count == 1)
     #expect(dock.items.map { $0.label ?? "" } == ["One", "Two"])
   }
 
@@ -121,8 +122,9 @@ struct ConfigDurabilityTests {
 
     let config = try ConfigFileCodec.decode(data)
     let dock = try firstDock(config)
+    let profile = try #require(config.profiles.first)
 
-    #expect(config.profiles[0].docks.count == 1)
+    #expect(profile.docks.count == 1)
     #expect(dock.name == "Work")
     #expect(dock.items.count == 2)
   }
@@ -174,9 +176,10 @@ struct ConfigDurabilityTests {
 
     let config = try ConfigFileCodec.decode(data)
     let dock = try firstDock(config)
+    let profile = try #require(config.profiles.first)
 
     #expect(config.profiles.count == 1)
-    #expect(config.profiles[0].automationRules.isEmpty)
+    #expect(profile.automationRules.isEmpty)
     #expect(dock.items.count == 2)
   }
 

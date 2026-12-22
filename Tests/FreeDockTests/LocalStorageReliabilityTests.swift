@@ -20,7 +20,9 @@ struct LocalStorageReliabilityTests {
     let manager = ConfigManager(configPath: path)
     manager.config = AppConfig(docks: [DockConfig(name: "Original")])
     manager.saveImmediately()
-    manager.config.docks[0].name = "Edited"
+    var originalDock = try #require(manager.config.docks.first)
+    originalDock.name = "Edited"
+    manager.config.docks = [originalDock]
     manager.saveImmediately()
     let configData = try Data(contentsOf: path)
     let backup = path.appendingPathExtension("bak")
@@ -59,11 +61,16 @@ struct LocalStorageReliabilityTests {
         atPath: ConfigLocalStorage.iconsURL(for: path).path
       ).count == 1)
     let loaded = ConfigManager.load(from: path)
-    #expect(loaded.docks[0].items[0].customIconData == icon)
+    let loadedDock = try #require(loaded.docks.first)
+    let loadedItem = try #require(loadedDock.items.first)
+    #expect(loadedItem.customIconData == icon)
     let portable = try ConfigFileCodec.encode(loaded)
     #expect(String(decoding: portable, as: UTF8.self).contains("customIconData"))
     #expect(!String(decoding: portable, as: UTF8.self).contains("customIconReference"))
-    #expect(try ConfigFileCodec.decode(portable).docks[0].items[0].customIconData == icon)
+    let decodedPortable = try ConfigFileCodec.decode(portable)
+    let portableDock = try #require(decodedPortable.docks.first)
+    let portableItem = try #require(portableDock.items.first)
+    #expect(portableItem.customIconData == icon)
   }
 
   @Test("Pinned document bookmarks follow Finder-style renames while the app is running")
