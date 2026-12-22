@@ -153,49 +153,37 @@ extension AppDelegate {
         $0.id == dockID
       })
     else { return }
-    var proposedValue = "\(dock.name) Style"
-
-    while true {
-      let alert = NSAlert()
-      alert.icon = NSApp.applicationIconImage
-      alert.messageText = "Save Appearance Theme"
-      alert.informativeText =
-        "Save this dock’s style, opacity, blur, corners, and shadow for reuse on any dock or profile."
-      let field = NSTextField(
-        frame: NSRect(x: 0, y: 0, width: 240, height: 24)
+    guard
+      let proposedValue = promptForName(
+        title: "Save Appearance Theme",
+        message:
+          "Save this dock’s style, opacity, blur, corners, and shadow for reuse on any dock or profile.",
+        initialValue: "\(dock.name) Style",
+        errorTitle: "Theme Not Saved",
+        errorStyle: .warning,
+        validate: { proposedValue in
+          if proposedValue.isEmpty {
+            return "Theme names cannot be empty."
+          }
+          let duplicate = configManager.config.themes.contains {
+            $0.name.compare(
+              proposedValue,
+              options: [.caseInsensitive, .diacriticInsensitive]
+            ) == .orderedSame
+          }
+          if duplicate {
+            return "A theme named “\(proposedValue)” already exists."
+          }
+          return nil
+        }
       )
-      field.stringValue = proposedValue
-      field.selectText(nil)
-      alert.accessoryView = field
-      alert.addButton(withTitle: "Save")
-      alert.addButton(withTitle: "Cancel")
-      guard alert.runModal() == .alertFirstButtonReturn else { return }
+    else { return }
 
-      proposedValue = field.stringValue.trimmingCharacters(
-        in: .whitespacesAndNewlines
-      )
-      if proposedValue.isEmpty {
-        showThemeError("Theme names cannot be empty.")
-        continue
-      }
-      let duplicate = configManager.config.themes.contains {
-        $0.name.compare(
-          proposedValue,
-          options: [.caseInsensitive, .diacriticInsensitive]
-        ) == .orderedSame
-      }
-      if duplicate {
-        showThemeError("A theme named “\(proposedValue)” already exists.")
-        continue
-      }
-
-      configManager.config.themes.append(
-        DockTheme(name: proposedValue, dock: dock)
-      )
-      configManager.save()
-      refreshPreferencesSnapshot()
-      return
-    }
+    configManager.config.themes.append(
+      DockTheme(name: proposedValue, dock: dock)
+    )
+    configManager.save()
+    refreshPreferencesSnapshot()
   }
 
   func applyDockTheme(_ themeID: UUID, to dockID: UUID) {
@@ -245,10 +233,6 @@ extension AppDelegate {
     configManager.config.themes.remove(at: index)
     configManager.save()
     rebuildMenu()
-  }
-
-  func showThemeError(_ message: String) {
-    presentNotice(title: "Theme Not Saved", message: message, style: .warning)
   }
 
   func applyDockSettings(_ settings: DockSettings, to targetIDs: Set<UUID>) {

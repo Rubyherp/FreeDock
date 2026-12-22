@@ -938,55 +938,40 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   func promptToRenameDock(_ id: UUID) {
     guard let idx = configManager.config.docks.firstIndex(where: { $0.id == id }) else { return }
-    var proposedValue = configManager.config.docks[idx].name
+    let currentName = configManager.config.docks[idx].name
 
-    while true {
-      let alert = NSAlert()
-      alert.icon = NSApp.applicationIconImage
-      alert.messageText = "Rename Dock"
-      alert.informativeText = "Enter a new name for the dock:"
+    guard
+      let proposedValue = promptForName(
+        title: "Rename Dock",
+        message: "Enter a new name for the dock:",
+        initialValue: currentName,
+        errorTitle: "Choose Another Dock Name",
+        validate: { proposedValue in
+          if proposedValue.isEmpty {
+            return "Dock names cannot be empty."
+          }
+          let isDuplicate = configManager.config.docks.contains {
+            $0.id != id
+              && $0.name.compare(
+                proposedValue,
+                options: [.caseInsensitive, .diacriticInsensitive]
+              ) == .orderedSame
+          }
+          if isDuplicate {
+            return "A dock named “\(proposedValue)” already exists in this profile."
+          }
+          return nil
+        }
+      )
+    else { return }
 
-      let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-      field.stringValue = proposedValue
-      field.selectText(nil)
-      alert.accessoryView = field
-
-      alert.addButton(withTitle: "Save")
-      alert.addButton(withTitle: "Cancel")
-      guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-      proposedValue = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-      if proposedValue.isEmpty {
-        showDockNameError("Dock names cannot be empty.")
-        continue
-      }
-
-      let isDuplicate = configManager.config.docks.contains {
-        $0.id != id
-          && $0.name.compare(
-            proposedValue,
-            options: [.caseInsensitive, .diacriticInsensitive]
-          ) == .orderedSame
-      }
-      if isDuplicate {
-        showDockNameError("A dock named “\(proposedValue)” already exists in this profile.")
-        continue
-      }
-
-      guard let currentIndex = configManager.config.docks.firstIndex(where: { $0.id == id }) else {
-        return
-      }
-      configManager.config.docks[currentIndex].name = proposedValue
-      dockStates[id]?.name = proposedValue
-      configManager.save()
-      rebuildMenu()
+    guard let currentIndex = configManager.config.docks.firstIndex(where: { $0.id == id }) else {
       return
     }
-  }
-
-  func showDockNameError(_ message: String) {
-    presentNotice(
-      title: "Choose Another Dock Name", message: message, style: .informational)
+    configManager.config.docks[currentIndex].name = proposedValue
+    dockStates[id]?.name = proposedValue
+    configManager.save()
+    rebuildMenu()
   }
 
   func duplicateDock(_ id: UUID) {
