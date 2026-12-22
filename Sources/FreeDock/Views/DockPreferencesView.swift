@@ -323,7 +323,8 @@ struct DockPreferencesView: View {
             case .profiles: profileAutomationSection
             case .privacy: permissionsSection
             case .backups: configurationSection
-            default: EmptyView()
+            // Dock panes are rendered by the branch above.
+            case .appearance, .layout, .content, .behavior: EmptyView()
             }
           }
           .padding(.horizontal, 28).padding(.bottom, 28)
@@ -361,7 +362,8 @@ struct DockPreferencesView: View {
     case .behavior:
       behaviorSection(for: dock)
       reuseSection(for: dock)
-    default: EmptyView()
+    // App panes do not depend on the selected dock; `detail` renders them.
+    case .general, .profiles, .privacy, .backups: EmptyView()
     }
   }
 
