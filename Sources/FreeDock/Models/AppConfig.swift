@@ -163,3 +163,14 @@ struct AppConfig: Codable, Sendable {
     try container.encode(lockPositions, forKey: .lockPositions)
   }
 }
+
+extension AppConfig {
+  /// A configuration safe to share: recent files and applications live in
+  /// `freedock.history.json` and are never written into an export.
+  var portableForExport: AppConfig {
+    var copy = self
+    copy.recentFiles = []
+    copy.recentApplications = []
+    return copy
+  }
+}

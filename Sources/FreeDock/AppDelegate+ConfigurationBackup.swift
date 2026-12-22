@@ -17,7 +17,7 @@ extension AppDelegate {
     guard panel.runModal() == .OK, let url = panel.url else { return }
 
     do {
-      let data = try ConfigFileCodec.encode(configManager.config)
+      let data = try ConfigFileCodec.encode(configManager.config.portableForExport)
       try data.write(to: url, options: .atomic)
     } catch {
       showConfigurationFileError(
