@@ -68,8 +68,13 @@ struct DockInteractionLayoutTests {
       #expect(panel.isUserResizing)
       var previousCrossLength: CGFloat?
       for iconSize in [47.0, 48, 49, 50, 51, 52, 51, 50, 49, 48] {
+        let hosting = panel.contentView?.subviews.first
+        let previousIconSize = state.iconSize
+        let previousFittingSize = hosting?.fittingSize
         state.iconSize = iconSize
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        if iconSize != previousIconSize {
+          pumpRunLoop { hosting?.fittingSize != previousFittingSize }
+        }
         panel.resizeToFitContent()
         let crossLength = orientation == .horizontal ? panel.frame.height : panel.frame.width
         let length = orientation == .horizontal ? panel.frame.width : panel.frame.height
@@ -86,6 +91,16 @@ struct DockInteractionLayoutTests {
       panel.endResizeInteraction(token)
       #expect(!panel.isUserResizing)
       panel.tearDown()
+    }
+  }
+
+  private func pumpRunLoop(
+    until condition: () -> Bool,
+    timeout: TimeInterval = 1
+  ) {
+    let deadline = Date().addingTimeInterval(timeout)
+    while !condition(), Date() < deadline {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.005))
     }
   }
 
