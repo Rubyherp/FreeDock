@@ -53,6 +53,7 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   static let shadowStrengthRange = 0.0...2.0
   static let autoHideDelayRange = 0.1...5.0
   static let revealDelayRange = 0.0...2.0
+  static let dynamicApplicationLimitRange = 1...10
 
   var id: UUID
   var name: String
@@ -136,7 +137,10 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
     )
     self.showRunningIndicators = showRunningIndicators
     self.showDynamicApplications = showDynamicApplications
-    self.dynamicApplicationLimit = min(max(dynamicApplicationLimit, 1), 10)
+    self.dynamicApplicationLimit = Self.clamp(
+      dynamicApplicationLimit,
+      to: Self.dynamicApplicationLimitRange
+    )
     self.autoHideDelay = Self.clamp(autoHideDelay, to: Self.autoHideDelayRange)
     self.revealDelay = Self.clamp(revealDelay, to: Self.revealDelayRange)
     self.hideInFullscreen = hideInFullscreen
@@ -145,6 +149,10 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   }
 
   static func clamp(_ value: Double, to range: ClosedRange<Double>) -> Double {
+    min(max(value, range.lowerBound), range.upperBound)
+  }
+
+  static func clamp(_ value: Int, to range: ClosedRange<Int>) -> Int {
     min(max(value, range.lowerBound), range.upperBound)
   }
 
@@ -342,7 +350,7 @@ extension DockConfig {
       preferenceField(\.showRunningIndicators, \.showRunningIndicators),
       preferenceField(\.showDynamicApplications, \.showDynamicApplications),
       preferenceField(\.dynamicApplicationLimit, \.dynamicApplicationLimit) {
-        min(max($0, 1), 10)
+        Self.clamp($0, to: Self.dynamicApplicationLimitRange)
       },
       preferenceField(\.autoHideWhenDocked, \.autoHideWhenDocked),
       preferenceField(\.autoHideDelay, \.autoHideDelay) {

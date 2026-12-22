@@ -83,7 +83,10 @@ extension DockConfig {
     case .showDynamicApplications(let value):
       showDynamicApplications = value
     case .dynamicApplicationLimit(let value):
-      dynamicApplicationLimit = min(max(value, 1), 10)
+      dynamicApplicationLimit = Self.clamp(
+        value,
+        to: Self.dynamicApplicationLimitRange
+      )
     case .autoHideWhenDocked(let value):
       autoHideWhenDocked = value
     case .autoHideDelay(let value):

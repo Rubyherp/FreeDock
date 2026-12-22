@@ -44,6 +44,45 @@ struct DockSettingsSourceTests {
     }
   }
 
+  @Test("Dynamic application limits clamp to the shared range")
+  func dynamicApplicationLimitClamps() {
+    var config = DockConfig(name: "Defaults", dynamicApplicationLimit: 99)
+    #expect(
+      config.dynamicApplicationLimit
+        == DockConfig.dynamicApplicationLimitRange.upperBound
+    )
+
+    config.apply(.dynamicApplicationLimit(0))
+    #expect(
+      config.dynamicApplicationLimit
+        == DockConfig.dynamicApplicationLimitRange.lowerBound
+    )
+
+    let records = (1...20).map { index in
+      RecentApplicationRecord(
+        bundleIdentifier: "com.example.app\(index)",
+        path: "/Applications/App\(index).app",
+        displayName: "App \(index)",
+        lastUsedAt: Date(timeIntervalSince1970: Double(index))
+      )
+    }
+    let capped = DynamicApplicationSectionPlanner.items(
+      records: records,
+      runningBundleIDs: [],
+      pinnedItems: [],
+      limit: 99
+    )
+    let floored = DynamicApplicationSectionPlanner.items(
+      records: records,
+      runningBundleIDs: [],
+      pinnedItems: [],
+      limit: 0
+    )
+
+    #expect(capped.count == DockConfig.dynamicApplicationLimitRange.upperBound)
+    #expect(floored.count == DockConfig.dynamicApplicationLimitRange.lowerBound)
+  }
+
   @Test("A settings snapshot builds a clamped dock without touching content")
   func settingsBuildConfig() throws {
     var settings = DockConfig.defaultSettings
