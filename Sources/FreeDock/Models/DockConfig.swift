@@ -65,11 +65,7 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   var magnificationEnabled: Bool
   var magnification: Double
   var itemSpacing: Double
-  var appearance: DockAppearance
-  var surfaceOpacity: Double
-  var blurStyle: DockBlurStyle
-  var cornerRadius: Double
-  var shadowStrength: Double
+  var surfaceStyle: DockSurfaceStyle
   var showRunningIndicators: Bool
   var showDynamicApplications: Bool
   var dynamicApplicationLimit: Int
@@ -77,6 +73,31 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   var revealDelay: Double
   var hideInFullscreen: Bool
   var quickLaunchAllDocks: Bool
+
+  var appearance: DockAppearance {
+    get { surfaceStyle.appearance }
+    set { surfaceStyle.appearance = newValue }
+  }
+
+  var surfaceOpacity: Double {
+    get { surfaceStyle.surfaceOpacity }
+    set { surfaceStyle.surfaceOpacity = newValue }
+  }
+
+  var blurStyle: DockBlurStyle {
+    get { surfaceStyle.blurStyle }
+    set { surfaceStyle.blurStyle = newValue }
+  }
+
+  var cornerRadius: Double {
+    get { surfaceStyle.cornerRadius }
+    set { surfaceStyle.cornerRadius = newValue }
+  }
+
+  var shadowStrength: Double {
+    get { surfaceStyle.shadowStrength }
+    set { surfaceStyle.shadowStrength = newValue }
+  }
 
   init(
     id: UUID = UUID(), name: String, position: CGPoint = .zero,
@@ -106,11 +127,13 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
     self.magnificationEnabled = magnificationEnabled
     self.magnification = Self.clamp(magnification, to: Self.magnificationRange)
     self.itemSpacing = Self.clamp(itemSpacing, to: Self.itemSpacingRange)
-    self.appearance = appearance
-    self.surfaceOpacity = Self.clamp(surfaceOpacity, to: Self.surfaceOpacityRange)
-    self.blurStyle = blurStyle
-    self.cornerRadius = Self.clamp(cornerRadius, to: Self.cornerRadiusRange)
-    self.shadowStrength = Self.clamp(shadowStrength, to: Self.shadowStrengthRange)
+    self.surfaceStyle = DockSurfaceStyle(
+      appearance: appearance,
+      surfaceOpacity: surfaceOpacity,
+      blurStyle: blurStyle,
+      cornerRadius: cornerRadius,
+      shadowStrength: shadowStrength
+    )
     self.showRunningIndicators = showRunningIndicators
     self.showDynamicApplications = showDynamicApplications
     self.dynamicApplicationLimit = min(max(dynamicApplicationLimit, 1), 10)
@@ -185,6 +208,33 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
     case revealDelay
     case hideInFullscreen
     case quickLaunchAllDocks
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(name, forKey: .name)
+    try container.encode(position, forKey: .position)
+    try container.encodeIfPresent(displayPlacement, forKey: .displayPlacement)
+    try container.encode(orientation, forKey: .orientation)
+    try container.encode(iconSize, forKey: .iconSize)
+    try container.encode(items, forKey: .items)
+    try container.encode(autoHideWhenDocked, forKey: .autoHideWhenDocked)
+    try container.encode(magnificationEnabled, forKey: .magnificationEnabled)
+    try container.encode(magnification, forKey: .magnification)
+    try container.encode(itemSpacing, forKey: .itemSpacing)
+    try container.encode(surfaceStyle.appearance, forKey: .appearance)
+    try container.encode(surfaceStyle.surfaceOpacity, forKey: .surfaceOpacity)
+    try container.encode(surfaceStyle.blurStyle, forKey: .blurStyle)
+    try container.encode(surfaceStyle.cornerRadius, forKey: .cornerRadius)
+    try container.encode(surfaceStyle.shadowStrength, forKey: .shadowStrength)
+    try container.encode(showRunningIndicators, forKey: .showRunningIndicators)
+    try container.encode(showDynamicApplications, forKey: .showDynamicApplications)
+    try container.encode(dynamicApplicationLimit, forKey: .dynamicApplicationLimit)
+    try container.encode(autoHideDelay, forKey: .autoHideDelay)
+    try container.encode(revealDelay, forKey: .revealDelay)
+    try container.encode(hideInFullscreen, forKey: .hideInFullscreen)
+    try container.encode(quickLaunchAllDocks, forKey: .quickLaunchAllDocks)
   }
 
   /// Config files created before edge auto-hide existed keep the new default behavior.
