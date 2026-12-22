@@ -40,6 +40,21 @@ struct ConfigFileCodecTests {
     #expect(decoded.lockPositions)
   }
 
+  @Test("Duplicate item identifiers are refused")
+  func duplicateItemIdentifiersAreRefused() throws {
+    let shared = UUID()
+    let items = [
+      DockItem(id: shared, kind: .application, path: "/Applications/One.app", label: "One"),
+      DockItem(id: shared, kind: .application, path: "/Applications/Two.app", label: "Two"),
+    ]
+    let data = try ConfigFileCodec.encode(
+      AppConfig(docks: [DockConfig(name: "Work", items: items)]))
+
+    #expect(throws: ConfigFileCodecError.duplicateItem) {
+      try ConfigFileCodec.decode(data)
+    }
+  }
+
   @Test("Legacy configuration defaults dock positions to unlocked")
   func legacyLockPositionsDefault() throws {
     let data = Data(
