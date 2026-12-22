@@ -68,7 +68,7 @@ enum QuickLaunchSearch {
   }
 
   static func displayLabel(for item: DockItem) -> String {
-    if let label = trimmedNonEmpty(item.label) {
+    if let label = item.label?.trimmedNonEmpty {
       return label
     }
     if item.kind == .trash {
@@ -220,17 +220,6 @@ enum QuickLaunchSearch {
         locale: locale
       )
       .lowercased(with: locale)
-  }
-
-  private static func trimmedNonEmpty(_ value: String?) -> String? {
-    guard
-      let trimmed = value?.trimmingCharacters(
-        in: .whitespacesAndNewlines
-      ), !trimmed.isEmpty
-    else {
-      return nil
-    }
-    return trimmed
   }
 }
 

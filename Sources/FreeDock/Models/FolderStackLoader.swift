@@ -206,7 +206,7 @@ enum FolderStackLoader {
 
     return FolderStackEntry(
       url: url.standardizedFileURL,
-      name: normalizedName(nameOverride)
+      name: nameOverride?.trimmedNonEmpty
         ?? values?.localizedName
         ?? url.lastPathComponent,
       isFolder: isFolder,
@@ -272,12 +272,6 @@ enum FolderStackLoader {
   private static func isHidden(_ url: URL) -> Bool {
     let values = try? url.resourceValues(forKeys: [.isHiddenKey])
     return values?.isHidden == true || url.lastPathComponent.hasPrefix(".")
-  }
-
-  private static func normalizedName(_ value: String?) -> String? {
-    guard let value else { return nil }
-    let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return normalized.isEmpty ? nil : normalized
   }
 
   private static func resolvedDownloadsURL(_ override: URL?) -> URL? {
