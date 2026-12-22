@@ -5,7 +5,6 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD_DIR="$PROJECT_DIR/.build"
 APP_NAME="FreeDock"
 ICON_SOURCE="$PROJECT_DIR/Resources/AppIcon.icns"
 SUPPORT_QR_SOURCE="$PROJECT_DIR/docs/qr-code.png"
@@ -55,8 +54,8 @@ done
 
 # A malformed version or build number would land in Info.plist, where Launch
 # Services and update tooling expect nibble-separated numeric components.
-if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
-    printf 'Error: invalid --version value: %s (expected X.Y.Z, digits and dots only)\n' "$VERSION" >&2
+if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+    printf 'Error: invalid --version value: %s (expected X.Y or X.Y.Z, digits and dots only)\n' "$VERSION" >&2
     exit 1
 fi
 
@@ -69,12 +68,13 @@ echo "==> Building FreeDock..."
 cd "$PROJECT_DIR"
 
 if [ "$RELEASE" -eq 1 ]; then
+    BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
     swift build -c release --arch arm64 --arch x86_64
-    BINARY="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
 else
+    BIN_PATH="$(swift build --show-bin-path)"
     swift build
-    BINARY="$BUILD_DIR/debug/$APP_NAME"
 fi
+BINARY="$BIN_PATH/$APP_NAME"
 
 APP_BUNDLE="$PROJECT_DIR/build/$APP_NAME.app"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
