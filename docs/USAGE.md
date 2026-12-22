@@ -6,7 +6,7 @@
 
 **Docks.** Unlimited horizontal or vertical docks; per-dock resize, magnification, snap and auto-hide, plus one app-wide position lock; positions restored after a display reconnects; overflow scrolling on small screens.
 
-**Content.** Pin applications, documents, folders, separators, smart stacks and Trash; reorder within a dock or drag between docks (hold Option to copy); browse folder stacks in grid or list, drill in with Return and back out with `⌘←`; drop Finder files onto an app or Trash.
+**Content.** Pin applications, documents, folders, separators, smart stacks and Trash; an optional, append-only import from the macOS Dock covers pinned apps, folders and stacks (Preferences → Content); reorder within a dock or drag between docks (hold Option to copy); browse folder stacks in grid or list, drill in with Return and back out with `⌘←`; drop Finder files onto an app or Trash.
 
 **Profiles and navigation.** Separate profiles for work, focus or a single project; switch by menu, global shortcut, active app or connected display; Quick Launch (`⌘⇧Space`) searches the nearest dock from the keyboard; export or import a whole configuration or one profile.
 
