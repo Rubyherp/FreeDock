@@ -22,7 +22,7 @@ make ci     # lint + swift test
 
 Every pull request runs two required checks — `Lint` and `Test` — and `main`
 cannot be pushed to directly, force-pushed, or deleted (see
-[`main protection`](ruleset-main.json)). `Package` additionally builds and
+[`main protection`](.github/ruleset-main.json)). `Package` additionally builds and
 validates the universal app bundle, but only on `main` and on `v*` tags, because
 that build is the slowest step and a pull request does not need a release
 artifact.
