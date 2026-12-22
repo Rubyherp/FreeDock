@@ -104,6 +104,8 @@ Use `make bundle` to build without launching. [Build commands and signing detail
 3. Open **Settings…** to adjust appearance and behavior, or create a profile for another activity.
 4. Choose **Lock Dock Positions** from the menu bar when your layout feels right.
 
+> On first launch FreeDock creates a starter dock with a few common apps already in it; edit it, add another with **New Dock**, or delete it — nothing is locked.
+
 The welcome guide opens on first launch. Reopen it any time with **Welcome to FreeDock…** in the menu bar.
 
 ## Permissions and privacy
