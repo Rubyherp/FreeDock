@@ -461,7 +461,11 @@ struct DockContentView: View {
     // Quick Launch's results themselves, because this view is rebuilt on every
     // pointer sample.
     let quickLaunch = quickLaunchCellContext
-    if presentedItems.isEmpty {
+    // The presented list folds Quick Launch over `currentItems` and the
+    // dynamic apps; materialise it once per pass instead of once per cell.
+    let presented = presentedItems
+    let visibleItems = state.isQuickLaunchPresented ? presented : currentItems
+    if presented.isEmpty {
       Group {
         if orientation == .horizontal {
           Label("Drop apps, files, or folders", systemImage: "plus.circle.fill")
@@ -500,13 +504,18 @@ struct DockContentView: View {
       )
     } else {
       ForEach(
-        Array((state.isQuickLaunchPresented ? presentedItems : currentItems).enumerated()),
+        Array(visibleItems.enumerated()),
         id: \.element.id
       ) { index, item in
         if item.isSeparator {
           separatorCell(item, quickLaunch: quickLaunch)
         } else {
-          dockItemCell(item, at: index, quickLaunch: quickLaunch)
+          dockItemCell(
+            item,
+            at: index,
+            presentedItems: presented,
+            quickLaunch: quickLaunch
+          )
         }
       }
 
@@ -527,6 +536,7 @@ struct DockContentView: View {
           dockItemCell(
             item,
             at: currentItems.count + offset,
+            presentedItems: presented,
             quickLaunch: quickLaunch,
             isTransientApplication: true
           )
@@ -610,6 +620,7 @@ struct DockContentView: View {
   func dockItemCell(
     _ item: DockItem,
     at index: Int,
+    presentedItems: [DockItem],
     quickLaunch: QuickLaunchCellContext,
     isTransientApplication: Bool = false
   ) -> some View {
