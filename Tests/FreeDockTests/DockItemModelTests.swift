@@ -274,6 +274,18 @@ func dockItemPlannerTrashUniqueness() throws {
   #expect(duplicate.skippedCount == 1)
 }
 
+@Test("Duplicated items keep their custom icon reference")
+func duplicatedKeepsCustomIconReference() {
+  var item = DockItem(kind: .application, path: "/Applications/One.app", label: "One")
+  item.customIconReference = String(repeating: "a", count: 64)
+
+  let copy = item.duplicated()
+
+  #expect(copy.id != item.id)
+  #expect(copy.customIconReference == item.customIconReference)
+  #expect(copy.bookmarkData == item.bookmarkData)
+}
+
 private func makeDockItemTemporaryDirectory() throws -> URL {
   let url = FileManager.default.temporaryDirectory
     .appendingPathComponent("freedock-items-\(UUID().uuidString)")
