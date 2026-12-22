@@ -646,15 +646,13 @@ class DockPanel: NSPanel, NSWindowDelegate, ObservableObject {
     let primaryScreenHeight = DockDisplayManager.primaryScreen?.frame.height ?? 0
     // The window server lists windows front to back, so the first layer-0 window
     // of the frontmost application is the one the user is looking at.
-    for values in rawWindows {
+    for row in DockWindowServerRow.rows(from: rawWindows) {
       guard
-        (values[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == processIdentifier,
-        (values[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-        (values[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0.01,
-        let bounds = values[kCGWindowBounds as String] as? NSDictionary
+        row.processIdentifier == processIdentifier,
+        row.layer == 0,
+        row.alpha > 0.01,
+        let frame = row.frame
       else { continue }
-      var frame = CGRect.zero
-      guard CGRectMakeWithDictionaryRepresentation(bounds, &frame) else { continue }
       return DockFullscreenPolicy.cocoaFrame(
         fromWindowServerFrame: frame,
         primaryScreenHeight: primaryScreenHeight

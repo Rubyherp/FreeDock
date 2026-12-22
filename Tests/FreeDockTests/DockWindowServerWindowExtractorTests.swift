@@ -96,6 +96,37 @@ struct DockWindowServerWindowExtractorTests {
     #expect(windows.map(\.windowID) == [30])
   }
 
+  @Test("Window-server rows decode the shared fields and keep their source order")
+  func windowServerRowsDecodeSharedFields() {
+    let frame = CGRect(x: 10, y: 20, width: 800, height: 600)
+    var malformed = rawWindow(id: 3)
+    malformed.removeValue(forKey: kCGWindowBounds as String)
+    let rows = DockWindowServerRow.rows(from: [
+      rawWindow(
+        id: 1,
+        frame: frame,
+        sharingState: CGWindowSharingType.none,
+        alpha: 0.5,
+        isOnScreen: false
+      ),
+      rawWindow(id: 2, sharingState: nil),
+      malformed,
+    ])
+
+    #expect(rows.map(\.sourceOrder) == [0, 1, 2])
+    #expect(rows.map(\.windowID) == [1, 2, 3])
+    #expect(rows[0].processIdentifier == 42)
+    #expect(rows[0].layer == 0)
+    #expect(rows[0].title == "Window")
+    #expect(rows[0].frame == frame)
+    #expect(rows[0].alpha == 0.5)
+    #expect(!rows[0].isOnScreen)
+    #expect(!rows[0].isShareable)
+    #expect(rows[1].isShareable)
+    #expect(rows[1].isOnScreen)
+    #expect(rows[2].frame == nil)
+  }
+
   private func rawWindow(
     id: CGWindowID,
     processIdentifier: pid_t = 42,
