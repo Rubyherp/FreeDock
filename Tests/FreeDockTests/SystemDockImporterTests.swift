@@ -223,7 +223,7 @@ func systemDockImportPreservesSymlinkPath() throws {
 }
 
 @Test("System Dock import appends only missing apps and is idempotent")
-func systemDockImportPlanDeduplicates() {
+func systemDockImportPlanDeduplicates() throws {
   let existingApp = DockItem(
     appPath: "/Applications/Alpha.app",
     label: "Alpha"
@@ -283,7 +283,8 @@ func systemDockImportPlanDeduplicates() {
   #expect(plan.items.allSatisfy { $0.kind == .application })
   #expect(plan.items.allSatisfy { $0.folderOptions == nil })
   #expect(plan.skippedCount == 3)
-  #expect(mergedItems[0] == existingApp)
+  let firstMerged = try #require(mergedItems.first)
+  #expect(firstMerged == existingApp)
   #expect(mergedItems[1] == separator)
 
   let secondPlan = SystemDockImporter.planImport(

@@ -37,7 +37,8 @@ func saveAndLoad() throws {
   let loader = ConfigManager(configPath: path)
   #expect(loader.loadedFromDisk)
   #expect(loader.config.docks.count == 1)
-  #expect(loader.config.docks[0].name == "Saved")
+  let dock = try #require(loader.config.docks.first)
+  #expect(dock.name == "Saved")
 }
 
 @MainActor
@@ -57,7 +58,8 @@ func backupCreated() throws {
 
   let backupData = try Data(contentsOf: backupPath)
   let backup = try JSONDecoder().decode(AppConfig.self, from: backupData)
-  #expect(backup.docks[0].name == "v1")
+  let backupDock = try #require(backup.docks.first)
+  #expect(backupDock.name == "v1")
 }
 
 @MainActor
@@ -88,7 +90,8 @@ func rotatingBackups() throws {
 
   let names = try [".bak", ".bak.1", ".bak.2"].map { suffix in
     let data = try Data(contentsOf: URL(fileURLWithPath: path.path + suffix))
-    return try ConfigFileCodec.decode(data).docks[0].name
+    let decoded = try ConfigFileCodec.decode(data)
+    return try #require(decoded.docks.first).name
   }
   #expect(names == ["v3", "v2", "v1"])
 }
@@ -110,7 +113,8 @@ func recoversFromBackup() throws {
   let recovered = ConfigManager(configPath: path)
   #expect(recovered.loadedFromDisk)
   #expect(recovered.loadSource == .backup(0))
-  #expect(recovered.config.docks[0].name == "Working")
+  let recoveredDock = try #require(recovered.config.docks.first)
+  #expect(recoveredDock.name == "Working")
 }
 
 @MainActor
@@ -132,7 +136,8 @@ func skipsCorruptBackups() throws {
 
   let recovered = ConfigManager(configPath: path)
   #expect(recovered.loadSource == .backup(1))
-  #expect(recovered.config.docks[0].name == "v1")
+  let recoveredDock = try #require(recovered.config.docks.first)
+  #expect(recoveredDock.name == "v1")
 }
 
 @MainActor
@@ -156,8 +161,10 @@ func corruptPrimaryIsNotRotated() throws {
     Data(
       contentsOf: URL(fileURLWithPath: path.path + ".bak")
     ))
-  #expect(backup.docks[0].name == "Safe")
-  #expect(ConfigManager.load(from: path).docks[0].name == "Safe")
+  let backupDock = try #require(backup.docks.first)
+  #expect(backupDock.name == "Safe")
+  let reloadedDock = try #require(ConfigManager.load(from: path).docks.first)
+  #expect(reloadedDock.name == "Safe")
 }
 
 @MainActor
@@ -174,8 +181,10 @@ func manualRestore() async throws {
   manager.saveImmediately()
 
   #expect(await manager.restoreLatestBackup())
-  #expect(manager.config.docks[0].name == "Previous")
-  #expect(ConfigManager.load(from: path).docks[0].name == "Previous")
+  let restoredDock = try #require(manager.config.docks.first)
+  #expect(restoredDock.name == "Previous")
+  let reloadedDock = try #require(ConfigManager.load(from: path).docks.first)
+  #expect(reloadedDock.name == "Previous")
 }
 
 @MainActor
@@ -193,5 +202,6 @@ func createsMissingDirectory() throws {
   manager.saveImmediately()
 
   #expect(FileManager.default.fileExists(atPath: path.path))
-  #expect(ConfigManager.load(from: path).docks[0].name == "Saved")
+  let savedDock = try #require(ConfigManager.load(from: path).docks.first)
+  #expect(savedDock.name == "Saved")
 }

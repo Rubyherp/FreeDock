@@ -255,8 +255,9 @@ func appConfigMigratesLegacyDocks() throws {
   #expect(decoded.profiles.count == 1)
   #expect(decoded.activeProfileName == "Default")
   #expect(decoded.docks.count == 1)
-  #expect(decoded.docks[0].id == dockID)
-  #expect(decoded.docks[0].name == "Legacy")
+  let dock = try #require(decoded.docks.first)
+  #expect(dock.id == dockID)
+  #expect(dock.name == "Legacy")
 }
 
 @Test("Profiles round-trip with the active profile preserved")
@@ -319,15 +320,19 @@ func appConfigProfilesWinOverLegacyMirror() throws {
 }
 
 @Test("Mutating docks only changes the active profile")
-func appConfigActiveDockWriteback() {
+func appConfigActiveDockWriteback() throws {
   let first = DockProfile(name: "First", docks: [DockConfig(name: "A")])
   let second = DockProfile(name: "Second", docks: [DockConfig(name: "B")])
   var config = AppConfig(profiles: [first, second], activeProfileID: second.id)
 
-  config.docks[0].name = "Updated"
+  var selectedDock = try #require(config.docks.first)
+  selectedDock.name = "Updated"
+  config.docks = config.docks.map { $0.id == selectedDock.id ? selectedDock : $0 }
 
-  #expect(config.profiles[0].docks[0].name == "A")
-  #expect(config.profiles[1].docks[0].name == "Updated")
+  let firstProfileDock = try #require(config.profiles.first?.docks.first)
+  let secondProfileDock = try #require(config.profiles.dropFirst().first?.docks.first)
+  #expect(firstProfileDock.name == "A")
+  #expect(secondProfileDock.name == "Updated")
 }
 
 @Test("Encoded profiles omit the duplicate active-dock mirror")

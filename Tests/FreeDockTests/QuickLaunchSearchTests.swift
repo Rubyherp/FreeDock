@@ -256,7 +256,7 @@ func quickLaunchNoMatch() {
 }
 
 @Test("Quick launch selection moves in both directions with wraparound")
-func quickLaunchSelectionWraparound() {
+func quickLaunchSelectionWraparound() throws {
   let results = QuickLaunchSearch.results(
     in: [
       quickLaunchItem(1, label: "First"),
@@ -266,16 +266,17 @@ func quickLaunchSelectionWraparound() {
     matching: ""
   )
   var selection = QuickLaunchSelection()
+  let first = try #require(results.first)
 
   selection.reconcile(with: results)
-  #expect(selection.selectedItemID == results[0].id)
+  #expect(selection.selectedItemID == first.id)
 
   selection.move(.next, in: results)
   #expect(selection.selectedItemID == results[1].id)
   selection.move(.next, in: results)
   #expect(selection.selectedItemID == results[2].id)
   selection.move(.next, in: results)
-  #expect(selection.selectedItemID == results[0].id)
+  #expect(selection.selectedItemID == first.id)
 
   selection.move(.previous, in: results)
   #expect(selection.selectedItemID == results[2].id)
@@ -310,7 +311,7 @@ func quickLaunchSelectionReconciliation() {
 }
 
 @Test("Quick launch navigation recovers from an absent selection")
-func quickLaunchMissingSelectionNavigation() {
+func quickLaunchMissingSelectionNavigation() throws {
   let results = QuickLaunchSearch.results(
     in: [
       quickLaunchItem(1, label: "First"),
@@ -321,13 +322,14 @@ func quickLaunchMissingSelectionNavigation() {
   var selection = QuickLaunchSelection(
     selectedItemID: quickLaunchID(99)
   )
+  let first = try #require(results.first)
 
   selection.move(.previous, in: results)
   #expect(selection.selectedItemID == results[1].id)
 
   selection = QuickLaunchSelection(selectedItemID: quickLaunchID(99))
   selection.move(.next, in: results)
-  #expect(selection.selectedItemID == results[0].id)
+  #expect(selection.selectedItemID == first.id)
 
   selection.move(.next, in: [])
   #expect(selection.selectedItemID == nil)
