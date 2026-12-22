@@ -73,7 +73,8 @@ func smartStackCodableAndDuplication() throws {
 
 @Test("Legacy and unknown folder sources remain normal folders")
 func smartStackSourceMigrationFallback() throws {
-  let legacyData = """
+  let legacyData = Data(
+    """
     {
       "id": "\(UUID().uuidString)",
       "path": "/Users/example/Projects",
@@ -81,7 +82,7 @@ func smartStackSourceMigrationFallback() throws {
       "kind": "folder",
       "isSeparator": false
     }
-    """.data(using: .utf8)!
+    """.utf8)
   let legacy = try JSONDecoder().decode(DockItem.self, from: legacyData)
 
   #expect(legacy.kind == .folder)
@@ -89,7 +90,8 @@ func smartStackSourceMigrationFallback() throws {
   #expect(legacy.path == "/Users/example/Projects")
   #expect(legacy.folderOptions == FolderStackOptions())
 
-  let unknownData = """
+  let unknownData = Data(
+    """
     {
       "id": "\(UUID().uuidString)",
       "path": "/Users/example/Archive",
@@ -98,7 +100,7 @@ func smartStackSourceMigrationFallback() throws {
       "smartStackSource": "future-cloud-files",
       "isSeparator": false
     }
-    """.data(using: .utf8)!
+    """.utf8)
   let unknown = try JSONDecoder().decode(DockItem.self, from: unknownData)
 
   #expect(unknown.smartStackSource == nil)
@@ -129,12 +131,13 @@ func appConfigRecentFilePersistence() throws {
   )
   #expect((object["recentFiles"] as? [[String: Any]])?.count == 100)
 
-  let legacyData = """
+  let legacyData = Data(
+    """
     {
       "formatVersion": 3,
       "docks": []
     }
-    """.data(using: .utf8)!
+    """.utf8)
   let legacy = try JSONDecoder().decode(AppConfig.self, from: legacyData)
   #expect(legacy.recentFiles.isEmpty)
 }

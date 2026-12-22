@@ -115,14 +115,15 @@ func displayGeometrySelectsBestScreen() {
 @Test("Display placement decoding clamps coordinates and tolerates future edges")
 func displayPlacementDecodingIsTolerant() throws {
   let displayID = UUID()
-  let data = """
+  let data = Data(
+    """
     {
       "displayID": "\(displayID.uuidString)",
       "displayName": "External",
       "normalizedCenter": [4, -2],
       "edge": "future-edge"
     }
-    """.data(using: .utf8)!
+    """.utf8)
 
   let placement = try JSONDecoder().decode(
     DockDisplayPlacement.self,
@@ -137,14 +138,15 @@ func displayPlacementDecodingIsTolerant() throws {
 @Test("Display placement keeps identity when optional metadata is malformed")
 func displayPlacementKeepsIdentityWithMalformedMetadata() throws {
   let displayID = UUID()
-  let data = """
+  let data = Data(
+    """
     {
       "displayID": "\(displayID.uuidString)",
       "displayName": ["not", "a", "name"],
       "normalizedCenter": "not-a-point",
       "edge": "right"
     }
-    """.data(using: .utf8)!
+    """.utf8)
 
   let placement = try JSONDecoder().decode(
     DockDisplayPlacement.self,
@@ -159,7 +161,8 @@ func displayPlacementKeepsIdentityWithMalformedMetadata() throws {
 
 @Test("Malformed display placement does not break older dock data")
 func malformedDisplayPlacementFallsBackToAutomatic() throws {
-  let data = """
+  let data = Data(
+    """
     {
       "id": "F8CCF00C-3001-4D86-B572-1B5E4B5DBFEA",
       "name": "Legacy Dock",
@@ -172,7 +175,7 @@ func malformedDisplayPlacementFallsBackToAutomatic() throws {
       "iconSize": 48,
       "items": []
     }
-    """.data(using: .utf8)!
+    """.utf8)
 
   let dock = try JSONDecoder().decode(DockConfig.self, from: data)
   #expect(dock.displayPlacement == nil)

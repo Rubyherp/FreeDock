@@ -53,7 +53,8 @@ func dockConfigRoundTrip() throws {
 
 @Test("DockConfig defaults edge auto-hide when loading an older config")
 func dockConfigMigratesAutoHidePreference() throws {
-  let data = """
+  let data = Data(
+    """
     {
       "id": "F8CCF00C-3001-4D86-B572-1B5E4B5DBFEA",
       "name": "Legacy Dock",
@@ -62,7 +63,7 @@ func dockConfigMigratesAutoHidePreference() throws {
       "iconSize": 48,
       "items": []
     }
-    """.data(using: .utf8)!
+    """.utf8)
 
   let decoded = try JSONDecoder().decode(DockConfig.self, from: data)
   #expect(decoded.displayPlacement == nil)
@@ -203,7 +204,8 @@ func dockConfigApplySettings() {
 
 @Test("Unknown dock appearance falls back to glass")
 func dockConfigUnknownAppearanceFallback() throws {
-  let data = """
+  let data = Data(
+    """
     {
       "id": "F8CCF00C-3001-4D86-B572-1B5E4B5DBFEA",
       "name": "Future Dock",
@@ -214,7 +216,7 @@ func dockConfigUnknownAppearanceFallback() throws {
       "appearance": "future-material",
       "blurStyle": "future-blur"
     }
-    """.data(using: .utf8)!
+    """.utf8)
 
   let decoded = try JSONDecoder().decode(DockConfig.self, from: data)
   #expect(decoded.appearance == .glass)
@@ -235,7 +237,8 @@ func appConfigMultiple() throws {
 @Test("Legacy top-level docks migrate into a default profile")
 func appConfigMigratesLegacyDocks() throws {
   let dockID = UUID()
-  let legacy = """
+  let legacy = Data(
+    """
     {
       "docks": [
         {
@@ -249,7 +252,7 @@ func appConfigMigratesLegacyDocks() throws {
         }
       ]
     }
-    """.data(using: .utf8)!
+    """.utf8)
 
   let decoded = try JSONDecoder().decode(AppConfig.self, from: legacy)
   #expect(decoded.profiles.count == 1)
@@ -290,13 +293,14 @@ func appConfigInvalidActiveProfileFallback() throws {
 
 @Test("An unreadable profile collection is refused instead of normalized away")
 func appConfigRefusesEmptyProfiles() throws {
-  let data = """
+  let data = Data(
+    """
     {
       "formatVersion": 2,
       "profiles": [],
       "activeProfileID": "\(UUID().uuidString)"
     }
-    """.data(using: .utf8)!
+    """.utf8)
 
   // An explicitly empty list says something unreadable, not "no profiles were
   // ever written": normalising it to one empty dock would let the next save
