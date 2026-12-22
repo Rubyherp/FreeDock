@@ -496,18 +496,7 @@ struct DockItemView: View {
   }
 
   private var resolvedFolderOptions: FolderStackOptions {
-    var options =
-      item.folderOptions
-      ?? item.smartStackSource?.defaultOptions
-      ?? FolderStackOptions()
-    if item.smartStackSource == .recentFiles {
-      options.showHiddenFiles = false
-    } else if options.sortOrder == .recentlyOpened {
-      options.sortOrder =
-        item.smartStackSource?.defaultOptions.sortOrder
-        ?? .name
-    }
-    return options
+    FolderStackOptions.normalized(for: item)
   }
 
   private var showHiddenFilesBinding: Binding<Bool> {
