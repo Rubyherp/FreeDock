@@ -4,25 +4,26 @@ import UniformTypeIdentifiers
 extension DockContentView {
   @ViewBuilder
   var quickLaunchDockLayout: some View {
+    let pass = quickLaunchPass()
     if orientation == .horizontal {
       if panel.dockedEdgeForLayout == .top {
         VStack(alignment: .leading, spacing: 7) {
-          quickLaunchItemsSurface
-          quickLaunchSearchPanel
+          quickLaunchItemsSurface(pass)
+          quickLaunchSearchPanel(pass)
         }
         .padding(.top, configuredMagnificationHeadroom)
         .padding(.bottom, 10)
       } else {
         VStack(alignment: .leading, spacing: 7) {
-          quickLaunchSearchPanel
-          quickLaunchItemsSurface
+          quickLaunchSearchPanel(pass)
+          quickLaunchItemsSurface(pass)
         }
         .padding(.top, 10)
       }
     } else if panel.dockedEdgeForLayout == .right {
       HStack(alignment: .top, spacing: 7) {
-        quickLaunchSearchPanel
-        quickLaunchItemsSurface
+        quickLaunchSearchPanel(pass)
+        quickLaunchItemsSurface(pass)
       }
       .padding(
         .horizontal,
@@ -30,8 +31,8 @@ extension DockContentView {
       )
     } else {
       HStack(alignment: .top, spacing: 7) {
-        quickLaunchItemsSurface
-        quickLaunchSearchPanel
+        quickLaunchItemsSurface(pass)
+        quickLaunchSearchPanel(pass)
       }
       .padding(
         .horizontal,
@@ -40,28 +41,28 @@ extension DockContentView {
     }
   }
 
-  var quickLaunchSearchPanel: some View {
-    quickLaunchSearchBar
+  func quickLaunchSearchPanel(_ pass: QuickLaunchPass) -> some View {
+    quickLaunchSearchBar(pass)
       .padding(6)
       .background(dockSurface)
   }
 
   @ViewBuilder
-  var quickLaunchItemsSurface: some View {
+  func quickLaunchItemsSurface(_ pass: QuickLaunchPass) -> some View {
     if orientation == .horizontal {
-      quickLaunchItems
+      quickLaunchItems(pass)
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
         .background(dockSurface)
     } else {
-      quickLaunchItems
+      quickLaunchItems(pass)
         .padding(.horizontal, 7)
         .padding(.vertical, 8)
         .background(dockSurface)
     }
   }
 
-  var quickLaunchItems: some View {
+  func quickLaunchItems(_ pass: QuickLaunchPass) -> some View {
     ZStack {
       ScrollViewReader { proxy in
         let layout = DockShelfLayout(
@@ -78,7 +79,7 @@ extension DockContentView {
         }
       }
 
-      if quickLaunchResults.isEmpty, !presentedItems.isEmpty {
+      if pass.isEmpty, !presentedItems.isEmpty {
         Text(
           quickLaunchQuery.isEmpty
             ? "No launchable items"
@@ -97,7 +98,7 @@ extension DockContentView {
     }
   }
 
-  var quickLaunchSearchBar: some View {
+  func quickLaunchSearchBar(_ pass: QuickLaunchPass) -> some View {
     VStack(spacing: 3) {
       HStack(spacing: 7) {
         QuickLaunchSearchField(
@@ -108,12 +109,12 @@ extension DockContentView {
           accessibilityLabel: "Search \(state.name)",
           accessibilityHelp:
             "Type to filter. Use arrow keys to choose, Return to open, and Escape to close.",
-          accessibilityStatus: quickLaunchAccessibilityValue,
+          accessibilityStatus: pass.accessibilityValue,
           onCommand: handleQuickLaunchCommand
         )
         .frame(height: 22)
 
-        Text("\(quickLaunchResults.count)")
+        Text("\(pass.results.count)")
           .font(
             .system(
               size: 10,
@@ -126,12 +127,12 @@ extension DockContentView {
       }
 
       HStack(spacing: 6) {
-        Text(quickLaunchSelectionLabel)
+        Text(pass.selectionLabel)
           .lineLimit(1)
           .truncationMode(.middle)
         Spacer(minLength: 6)
-        if selectedQuickLaunchResult != nil {
-          Text("\(quickLaunchSelectionPositionText)  ↩ Open")
+        if pass.selectedResult != nil {
+          Text("\(pass.positionText ?? "")  ↩ Open")
             .lineLimit(1)
         }
       }
@@ -153,26 +154,6 @@ extension DockContentView {
         .stroke(chromeColor.opacity(0.13), lineWidth: 0.75)
         .allowsHitTesting(false)
     }
-  }
-
-  var quickLaunchSelectionLabel: String {
-    if let selectedQuickLaunchResult {
-      return selectedQuickLaunchResult.displayLabel
-    }
-    return quickLaunchQuery.isEmpty
-      ? "No launchable items"
-      : "No matching items"
-  }
-
-  var quickLaunchSelectionPositionText: String {
-    guard let selectedQuickLaunchResult,
-      let position = quickLaunchResultPosition(
-        for: selectedQuickLaunchResult.id
-      )
-    else {
-      return ""
-    }
-    return "\(position)/\(quickLaunchResults.count)"
   }
 
 }
