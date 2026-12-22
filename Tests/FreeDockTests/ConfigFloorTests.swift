@@ -96,6 +96,53 @@ struct ConfigFloorTests {
     #expect(config.profiles.first?.docks.first?.name == "Legacy")
   }
 
+  // MARK: - docks
+
+  @Test("A docks key that is not an array is refused, not read as empty")
+  func docksOfWrongTypeIsRefused() throws {
+    let data = try mutateJSON(sampleData()) { root in
+      root["profiles"] = [["name": "Work", "docks": "not-an-array"]]
+    }
+
+    #expect(throws: (any Error).self) { try ConfigFileCodec.decode(data) }
+  }
+
+  @Test("A docks array where no dock decodes is refused")
+  func allDocksMalformedIsRefused() throws {
+    let data = try mutateJSON(sampleData()) { root in
+      root["profiles"] = [["name": "Work", "docks": [["nope": true]]]]
+    }
+
+    #expect(throws: (any Error).self) { try ConfigFileCodec.decode(data) }
+  }
+
+  @Test("An explicitly empty docks array is still a valid profile")
+  func emptyDocksIsValid() throws {
+    let data = try ConfigFileCodec.encode(
+      AppConfig(profiles: [DockProfile(name: "Empty", docks: [])]))
+
+    let config = try ConfigFileCodec.decode(data)
+
+    #expect(config.profiles.first?.docks.isEmpty == true)
+  }
+
+  @Test("An items key that is not an array is refused, not read as empty")
+  func itemsOfWrongTypeIsRefused() throws {
+    let data = try mutateJSON(sampleData()) { root in
+      var profiles = try #require(root["profiles"] as? [Any])
+      var profile = try #require(profiles.first as? [String: Any])
+      var docks = try #require(profile["docks"] as? [Any])
+      var dock = try #require(docks.first as? [String: Any])
+      dock["items"] = "not-an-array"
+      docks[docks.startIndex] = dock
+      profile["docks"] = docks
+      profiles[profiles.startIndex] = profile
+      root["profiles"] = profiles
+    }
+
+    #expect(throws: (any Error).self) { try ConfigFileCodec.decode(data) }
+  }
+
   // MARK: - auxiliary collections
 
   @Test("One malformed theme costs only that theme")

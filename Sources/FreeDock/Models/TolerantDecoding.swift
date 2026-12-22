@@ -26,3 +26,30 @@ extension KeyedDecodingContainer {
     return values
   }
 }
+
+extension KeyedDecodingContainer {
+  /// Per-entry tolerance with a floor: distinguishes "no key", "decoded (possibly
+  /// legitimately empty)" and "the key is present but unreadable". Callers that
+  /// cannot afford to lose the list (docks, items, profiles) treat `.corrupt` as
+  /// a corrupt file instead of a clean slate.
+  enum TolerantArrayOutcome<T> {
+    case absent
+    case decoded([T])
+    case corrupt
+  }
+
+  func tolerantArrayOutcome<T: Decodable>(
+    _ type: T.Type, forKey key: Key
+  ) -> TolerantArrayOutcome<T> {
+    guard contains(key) else { return .absent }
+    guard var container = try? nestedUnkeyedContainer(forKey: key) else { return .corrupt }
+    let total = container.count ?? 0
+    var values: [T] = []
+    while !container.isAtEnd {
+      guard let element = try? container.superDecoder() else { break }
+      if let value = try? T(from: element) { values.append(value) }
+    }
+    if total > 0, values.isEmpty { return .corrupt }
+    return .decoded(values)
+  }
+}

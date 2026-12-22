@@ -58,8 +58,21 @@ struct DockProfile: Codable, Identifiable, Equatable, Sendable {
     id = (try? container.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
     name = try container.decode(String.self, forKey: .name)
     // Docks are decoded one element at a time so a single malformed dock is
-    // skipped instead of failing the whole profile.
-    docks = container.tolerantArray(DockConfig.self, forKey: .docks)
+    // skipped instead of failing the whole profile. Tolerance has a floor: a
+    // present-but-unreadable docks list must fail the decode instead of becoming
+    // an empty profile.
+    switch container.tolerantArrayOutcome(DockConfig.self, forKey: .docks) {
+    case .absent:
+      docks = []
+    case .decoded(let decodedDocks):
+      docks = decodedDocks
+    case .corrupt:
+      throw DecodingError.dataCorruptedError(
+        forKey: .docks,
+        in: container,
+        debugDescription: "docks key present but no dock could be decoded"
+      )
+    }
     automationRules = container.tolerantArray(
       ProfileAutomationRule.self,
       forKey: .automationRules)
