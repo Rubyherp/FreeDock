@@ -120,6 +120,10 @@ extension AppDelegate {
     resetButton.hasDestructiveAction = true
     guard alert.runModal() == .alertSecondButtonReturn else { return }
 
+    let previous = dock.settings
+    registerUndo("Reset Dock Settings") { target in
+      target.applyDockSettings(previous, to: [id])
+    }
     applyDockSettings(DockConfig.defaultSettings, to: [id])
   }
 
@@ -138,6 +142,13 @@ extension AppDelegate {
     alert.addButton(withTitle: "Copy")
     guard alert.runModal() == .alertSecondButtonReturn else { return }
 
+    let previous = Dictionary(
+      uniqueKeysWithValues: docks.map { ($0.id, $0.settings) })
+    registerUndo("Copy Dock Settings") { target in
+      for (id, settings) in previous {
+        target.applyDockSettings(settings, to: [id])
+      }
+    }
     applyDockSettings(source.settings, to: Set(targetIDs))
   }
 
