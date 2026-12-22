@@ -86,52 +86,56 @@ final class ConfigManager {
   }
 
   func save() {
-    saveRevision += 1
-    let revision = saveRevision
-    pendingSave?.cancel()
-    let snapshot = config
-    let previous = pendingSave
-    let writer = writer
-    pendingSave = Task.detached(priority: .utility) {
-      do { try await Task.sleep(nanoseconds: 500_000_000) } catch { return }
-      await previous?.value
-      guard !Task.isCancelled else { return }
-      await writer.save(snapshot, revision: revision)
-    }
+    scheduleSave(debounce: 0.5, waitForCompletion: false)
   }
 
   /// Enqueue an immediate write without blocking AppKit. Preserve ordering
   /// for workflows such as backup-before-import.
   func saveNow() {
-    saveRevision += 1
-    let revision = saveRevision
-    pendingSave?.cancel()
-    let previous = pendingSave
-    let snapshot = config
-    let writer = writer
-    pendingSave = Task.detached(priority: .utility) {
-      await previous?.value
-      await writer.save(snapshot, revision: revision)
-    }
+    scheduleSave(debounce: nil, waitForCompletion: false)
   }
 
   /// Synchronous flush is reserved for process termination and test fixtures.
   func saveImmediately() {
+    scheduleSave(debounce: nil, waitForCompletion: true)
+  }
+
+  /// Enqueue a write of the current config. A non-nil `debounce` coalesces
+  /// rapid edits and lets a newer save cancel this one before it writes;
+  /// immediate saves run even after being cancelled so the writer still sees
+  /// every revision in order and backup rotation stays correct.
+  /// `waitForCompletion` blocks on the write and flushes pending history first.
+  private func scheduleSave(debounce: TimeInterval?, waitForCompletion: Bool) {
     saveRevision += 1
     let revision = saveRevision
     pendingSave?.cancel()
     let previous = pendingSave
     let snapshot = config
     let writer = writer
-    let pendingHistory = pendingHistorySave
-    let completion = DispatchSemaphore(value: 0)
-    Task.detached {
-      await previous?.value
-      await pendingHistory?.value
-      await writer.save(snapshot, revision: revision)
-      completion.signal()
+    if waitForCompletion {
+      let pendingHistory = pendingHistorySave
+      let completion = DispatchSemaphore(value: 0)
+      Task.detached {
+        await previous?.value
+        await pendingHistory?.value
+        await writer.save(snapshot, revision: revision)
+        completion.signal()
+      }
+      completion.wait()
+      return
     }
-    completion.wait()
+    pendingSave = Task.detached(priority: .utility) {
+      if let debounce {
+        do { try await Task.sleep(nanoseconds: UInt64(debounce * 1_000_000_000)) } catch {
+          return
+        }
+        await previous?.value
+        guard !Task.isCancelled else { return }
+      } else {
+        await previous?.value
+      }
+      await writer.save(snapshot, revision: revision)
+    }
   }
 
   @discardableResult
