@@ -1,45 +1,47 @@
 import Foundation
 
 struct DockSettings: Equatable, Sendable {
-  var orientation: Orientation
-  var iconSize: Double
-  var magnificationEnabled: Bool
-  var magnification: Double
-  var itemSpacing: Double
-  var appearance: DockAppearance
-  var surfaceOpacity: Double
-  var blurStyle: DockBlurStyle
-  var cornerRadius: Double
-  var shadowStrength: Double
-  var showRunningIndicators: Bool
-  var showDynamicApplications: Bool
-  var dynamicApplicationLimit: Int
-  var autoHideWhenDocked: Bool
-  var autoHideDelay: Double
-  var revealDelay: Double
-  var hideInFullscreen: Bool
-  var quickLaunchAllDocks: Bool
+  var orientation: Orientation = .horizontal
+  var iconSize: Double = 48
+  var magnificationEnabled: Bool = true
+  var magnification: Double = 1.30
+  var itemSpacing: Double = 3
+  var appearance: DockAppearance = .glass
+  var surfaceOpacity: Double = 1
+  var blurStyle: DockBlurStyle = .regular
+  var cornerRadius: Double = 18
+  var shadowStrength: Double = 1
+  var showRunningIndicators: Bool = true
+  var showDynamicApplications: Bool = false
+  var dynamicApplicationLimit: Int = 5
+  var autoHideWhenDocked: Bool = true
+  var autoHideDelay: Double = 1
+  var revealDelay: Double = 0.15
+  var hideInFullscreen: Bool = false
+  var quickLaunchAllDocks: Bool = false
+}
 
-  init(_ config: DockConfig) {
-    orientation = config.orientation
-    iconSize = config.iconSize
-    magnificationEnabled = config.magnificationEnabled
-    magnification = config.magnification
-    itemSpacing = config.itemSpacing
-    appearance = config.appearance
-    surfaceOpacity = config.surfaceOpacity
-    blurStyle = config.blurStyle
-    cornerRadius = config.cornerRadius
-    shadowStrength = config.shadowStrength
-    showRunningIndicators = config.showRunningIndicators
-    showDynamicApplications = config.showDynamicApplications
-    dynamicApplicationLimit = config.dynamicApplicationLimit
-    autoHideWhenDocked = config.autoHideWhenDocked
-    autoHideDelay = config.autoHideDelay
-    revealDelay = config.revealDelay
-    hideInFullscreen = config.hideInFullscreen
-    quickLaunchAllDocks = config.quickLaunchAllDocks
-  }
+/// One preference field as a pair of matching key paths into `DockConfig` and
+/// `DockSettings`. Both conversions walk the single table in `DockConfig`, so a
+/// new preference cannot be mapped in one direction and missed in the other.
+private struct DockPreferenceField {
+  let apply: (DockSettings, inout DockConfig) -> Void
+  let read: (DockConfig, inout DockSettings) -> Void
+}
+
+private func preferenceField<Value>(
+  _ configPath: WritableKeyPath<DockConfig, Value>,
+  _ settingsPath: WritableKeyPath<DockSettings, Value>,
+  normalize: @escaping (Value) -> Value = { $0 }
+) -> DockPreferenceField {
+  DockPreferenceField(
+    apply: { settings, config in
+      config[keyPath: configPath] = normalize(settings[keyPath: settingsPath])
+    },
+    read: { config, settings in
+      settings[keyPath: settingsPath] = config[keyPath: configPath]
+    }
+  )
 }
 
 struct DockConfig: Codable, Identifiable, Equatable, Sendable {
@@ -132,25 +134,14 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   }
 
   mutating func apply(settings: DockSettings) {
-    orientation = settings.orientation
-    iconSize = Self.clamp(settings.iconSize, to: Self.iconSizeRange)
-    magnificationEnabled = settings.magnificationEnabled
-    magnification = Self.clamp(settings.magnification, to: Self.magnificationRange)
-    itemSpacing = Self.clamp(settings.itemSpacing, to: Self.itemSpacingRange)
-    appearance = settings.appearance
-    surfaceOpacity = Self.clamp(settings.surfaceOpacity, to: Self.surfaceOpacityRange)
-    blurStyle = settings.blurStyle
-    cornerRadius = Self.clamp(settings.cornerRadius, to: Self.cornerRadiusRange)
-    shadowStrength = Self.clamp(settings.shadowStrength, to: Self.shadowStrengthRange)
-    showRunningIndicators = settings.showRunningIndicators
-    showDynamicApplications = settings.showDynamicApplications
-    dynamicApplicationLimit = min(max(settings.dynamicApplicationLimit, 1), 10)
-    autoHideWhenDocked = settings.autoHideWhenDocked
-    autoHideDelay = Self.clamp(settings.autoHideDelay, to: Self.autoHideDelayRange)
-    revealDelay = Self.clamp(settings.revealDelay, to: Self.revealDelayRange)
-    hideInFullscreen = settings.hideInFullscreen
-    quickLaunchAllDocks = settings.quickLaunchAllDocks
-    normalizeDisplayPlacementEdge()
+    self = DockConfig(
+      settings: settings,
+      id: id,
+      name: name,
+      position: position,
+      displayPlacement: displayPlacement,
+      items: items
+    )
   }
 
   mutating func normalizeDisplayPlacementEdge() {
@@ -217,22 +208,18 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     // A missing or malformed identifier must not fail the whole config decode.
-    id = (try? container.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
-    name = try container.decode(String.self, forKey: .name)
-    position = try container.decode(CGPoint.self, forKey: .position)
-    displayPlacement = try? container.decode(
+    let id = (try? container.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+    let name = try container.decode(String.self, forKey: .name)
+    let position = try container.decode(CGPoint.self, forKey: .position)
+    let displayPlacement = try? container.decode(
       DockDisplayPlacement.self,
       forKey: .displayPlacement
-    )
-    orientation = try container.decode(Orientation.self, forKey: .orientation)
-    iconSize = Self.clamp(
-      try container.decode(Double.self, forKey: .iconSize),
-      to: Self.iconSizeRange
     )
     // Items are decoded one element at a time so a single malformed entry is
     // skipped instead of failing the whole config. Tolerance has a floor: a
     // present-but-unreadable items list must fail the decode instead of becoming
     // an empty dock.
+    let items: [DockItem]
     switch container.tolerantArrayOutcome(DockItem.self, forKey: .items) {
     case .absent:
       items = []
@@ -245,57 +232,124 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
         debugDescription: "items key present but no item could be decoded"
       )
     }
-    autoHideWhenDocked =
+    var settings = DockSettings()
+    settings.orientation = try container.decode(Orientation.self, forKey: .orientation)
+    settings.iconSize = try container.decode(Double.self, forKey: .iconSize)
+    settings.autoHideWhenDocked =
       try container.decodeIfPresent(Bool.self, forKey: .autoHideWhenDocked) ?? true
-    magnificationEnabled =
+    settings.magnificationEnabled =
       try container.decodeIfPresent(Bool.self, forKey: .magnificationEnabled) ?? true
-    magnification = Self.clamp(
-      try container.decodeIfPresent(Double.self, forKey: .magnification) ?? 1.30,
-      to: Self.magnificationRange
-    )
-    itemSpacing = Self.clamp(
-      try container.decodeIfPresent(Double.self, forKey: .itemSpacing) ?? 3,
-      to: Self.itemSpacingRange
-    )
-    appearance = (try? container.decode(DockAppearance.self, forKey: .appearance)) ?? .glass
-    surfaceOpacity = Self.clamp(
-      try container.decodeIfPresent(Double.self, forKey: .surfaceOpacity) ?? 1,
-      to: Self.surfaceOpacityRange
-    )
-    blurStyle = (try? container.decode(DockBlurStyle.self, forKey: .blurStyle)) ?? .regular
-    cornerRadius = Self.clamp(
-      try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 18,
-      to: Self.cornerRadiusRange
-    )
-    shadowStrength = Self.clamp(
-      try container.decodeIfPresent(Double.self, forKey: .shadowStrength) ?? 1,
-      to: Self.shadowStrengthRange
-    )
-    showRunningIndicators =
+    settings.magnification =
+      try container.decodeIfPresent(Double.self, forKey: .magnification) ?? 1.30
+    settings.itemSpacing =
+      try container.decodeIfPresent(Double.self, forKey: .itemSpacing) ?? 3
+    settings.appearance =
+      (try? container.decode(DockAppearance.self, forKey: .appearance)) ?? .glass
+    settings.surfaceOpacity =
+      try container.decodeIfPresent(Double.self, forKey: .surfaceOpacity) ?? 1
+    settings.blurStyle =
+      (try? container.decode(DockBlurStyle.self, forKey: .blurStyle)) ?? .regular
+    settings.cornerRadius =
+      try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 18
+    settings.shadowStrength =
+      try container.decodeIfPresent(Double.self, forKey: .shadowStrength) ?? 1
+    settings.showRunningIndicators =
       try container.decodeIfPresent(Bool.self, forKey: .showRunningIndicators) ?? true
-    showDynamicApplications =
-      try container.decodeIfPresent(
-        Bool.self,
-        forKey: .showDynamicApplications
-      ) ?? false
-    dynamicApplicationLimit = min(
-      max(
-        try container.decodeIfPresent(
-          Int.self,
-          forKey: .dynamicApplicationLimit
-        ) ?? 5,
-        1
-      ), 10)
-    autoHideDelay = Self.clamp(
-      try container.decodeIfPresent(Double.self, forKey: .autoHideDelay) ?? 1,
-      to: Self.autoHideDelayRange
-    )
-    revealDelay = Self.clamp(
-      try container.decodeIfPresent(Double.self, forKey: .revealDelay) ?? 0.15,
-      to: Self.revealDelayRange)
-    hideInFullscreen = try container.decodeIfPresent(Bool.self, forKey: .hideInFullscreen) ?? false
-    quickLaunchAllDocks =
+    settings.showDynamicApplications =
+      try container.decodeIfPresent(Bool.self, forKey: .showDynamicApplications) ?? false
+    settings.dynamicApplicationLimit =
+      try container.decodeIfPresent(Int.self, forKey: .dynamicApplicationLimit) ?? 5
+    settings.autoHideDelay =
+      try container.decodeIfPresent(Double.self, forKey: .autoHideDelay) ?? 1
+    settings.revealDelay =
+      try container.decodeIfPresent(Double.self, forKey: .revealDelay) ?? 0.15
+    settings.hideInFullscreen =
+      try container.decodeIfPresent(Bool.self, forKey: .hideInFullscreen) ?? false
+    settings.quickLaunchAllDocks =
       try container.decodeIfPresent(Bool.self, forKey: .quickLaunchAllDocks) ?? false
+    self.init(
+      settings: settings,
+      id: id,
+      name: name,
+      position: position,
+      displayPlacement: displayPlacement,
+      items: items
+    )
+  }
+}
+
+extension DockConfig {
+  /// The 18 preference fields, each as matching writable key paths into
+  /// `DockConfig` and `DockSettings`. Clamps live here so every conversion
+  /// (`apply(settings:)`, decode, restore) agrees on the normalised value.
+  fileprivate static var preferenceFields: [DockPreferenceField] {
+    [
+      preferenceField(\.orientation, \.orientation),
+      preferenceField(\.iconSize, \.iconSize) {
+        Self.clamp($0, to: Self.iconSizeRange)
+      },
+      preferenceField(\.magnificationEnabled, \.magnificationEnabled),
+      preferenceField(\.magnification, \.magnification) {
+        Self.clamp($0, to: Self.magnificationRange)
+      },
+      preferenceField(\.itemSpacing, \.itemSpacing) {
+        Self.clamp($0, to: Self.itemSpacingRange)
+      },
+      preferenceField(\.appearance, \.appearance),
+      preferenceField(\.surfaceOpacity, \.surfaceOpacity) {
+        Self.clamp($0, to: Self.surfaceOpacityRange)
+      },
+      preferenceField(\.blurStyle, \.blurStyle),
+      preferenceField(\.cornerRadius, \.cornerRadius) {
+        Self.clamp($0, to: Self.cornerRadiusRange)
+      },
+      preferenceField(\.shadowStrength, \.shadowStrength) {
+        Self.clamp($0, to: Self.shadowStrengthRange)
+      },
+      preferenceField(\.showRunningIndicators, \.showRunningIndicators),
+      preferenceField(\.showDynamicApplications, \.showDynamicApplications),
+      preferenceField(\.dynamicApplicationLimit, \.dynamicApplicationLimit) {
+        min(max($0, 1), 10)
+      },
+      preferenceField(\.autoHideWhenDocked, \.autoHideWhenDocked),
+      preferenceField(\.autoHideDelay, \.autoHideDelay) {
+        Self.clamp($0, to: Self.autoHideDelayRange)
+      },
+      preferenceField(\.revealDelay, \.revealDelay) {
+        Self.clamp($0, to: Self.revealDelayRange)
+      },
+      preferenceField(\.hideInFullscreen, \.hideInFullscreen),
+      preferenceField(\.quickLaunchAllDocks, \.quickLaunchAllDocks),
+    ]
+  }
+
+  /// The one settings → config conversion. Clamping comes from the field
+  /// table, and the placement edge is normalised once against the final
+  /// orientation and auto-hide choice.
+  init(
+    settings: DockSettings,
+    id: UUID = UUID(),
+    name: String = "Defaults",
+    position: CGPoint = .zero,
+    displayPlacement: DockDisplayPlacement? = nil,
+    items: [DockItem] = []
+  ) {
+    self.init(id: id, name: name, position: position, items: items)
+    for field in Self.preferenceFields {
+      field.apply(settings, &self)
+    }
+    self.displayPlacement = displayPlacement
     normalizeDisplayPlacementEdge()
+  }
+}
+
+extension DockSettings {
+  /// The config → settings conversion; the inverse reads through the same
+  /// field table as `DockConfig.init(settings:)`.
+  init(_ config: DockConfig) {
+    self.init()
+    for field in DockConfig.preferenceFields {
+      field.read(config, &self)
+    }
   }
 }
