@@ -27,6 +27,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   var pendingAutoHideUpdates: [UUID: (enabled: Bool, orientation: Orientation)] = [:]
   var screenParametersWorkItem: DispatchWorkItem?
   var registeredShortcutSettings: GlobalShortcutSettings?
+  /// The settings the last registration attempt ran for. Kept separately from
+  /// `registeredShortcutSettings` (which stays nil when any chord was refused):
+  /// a failed attempt must be retried only when the settings change or after
+  /// shortcut recording ends — never on an unrelated menu rebuild, because
+  /// `rebuildMenu()` runs configureGlobalShortcutsIfNeeded() every time.
+  var attemptedShortcutSettings: GlobalShortcutSettings?
   var shortcutRegistrationWarnings: [String: String] = [:]
   var observesProfileAutomation = false
   var displayAutomationFallback: (profileID: UUID, triggeredProfileID: UUID)?
@@ -570,13 +576,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @discardableResult
   func configureGlobalShortcutsIfNeeded() -> Bool {
     let settings = configManager.config.globalShortcuts
-    // A registration that failed after the settings were stored must not count
-    // as configured, or the next attempt short-circuits and the warning never
-    // appears.
-    if registeredShortcutSettings == settings, !shortcutManager.hasRegistrationFailures {
-      return true
+    if attemptedShortcutSettings == settings {
+      return registeredShortcutSettings == settings
     }
-
+    attemptedShortcutSettings = settings
     shortcutManager.reset()
     registeredShortcutSettings = nil
     shortcutRegistrationWarnings = [:]
@@ -639,7 +642,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @objc private func shortcutsResumedAfterRecording() {
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
-      self.registeredShortcutSettings = nil
+      self.attemptedShortcutSettings = nil
       _ = self.configureGlobalShortcutsIfNeeded()
       self.refreshPreferencesSnapshot()
     }
