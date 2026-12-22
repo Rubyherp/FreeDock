@@ -1231,14 +1231,6 @@ struct DockApplicationFileDropDelegate: DropDelegate {
   }
 }
 
-enum ApplicationFileDropPresentation: Equatable {
-  case checking
-  case open
-  case pin
-  case trash
-  case rejected
-}
-
 struct OrderedFileDropLoadResult: Sendable {
   let urls: [URL]
   let failedInputIndices: [Int]
