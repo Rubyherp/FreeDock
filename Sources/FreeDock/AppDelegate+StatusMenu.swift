@@ -229,9 +229,7 @@ extension AppDelegate {
       NSMenuItem(
         title: "Quit FreeDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     statusItem?.menu = menu
-    RunningAppMonitor.shared.tracksRecentApplications = configManager.config.docks.contains {
-      $0.showDynamicApplications
-    }
+    configureRecentApplicationTracking()
     configureGlobalShortcutsIfNeeded()
     refreshPreferencesSnapshot()
   }
