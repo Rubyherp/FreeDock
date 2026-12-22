@@ -222,7 +222,7 @@ extension AppDelegate {
     menu.addItem(.separator())
     let lockItem = NSMenuItem(
       title: "Lock Dock Positions", action: #selector(toggleLockPositions), keyEquivalent: "l")
-    lockItem.state = _lockPositions ? .on : .off
+    lockItem.state = lockPositions ? .on : .off
     menu.addItem(lockItem)
     menu.addItem(.separator())
     menu.addItem(

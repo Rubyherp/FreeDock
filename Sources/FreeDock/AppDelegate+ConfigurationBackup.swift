@@ -67,7 +67,7 @@ extension AppDelegate {
     configManager.config = imported
     // Undo closures captured the previous configuration; drop them with it.
     actionUndoManager.removeAllActions()
-    _lockPositions = imported.lockPositions
+    lockPositions = imported.lockPositions
     configureRecentApplicationTracking()
     configManager.saveNow()
     restoreDocks()
@@ -106,7 +106,7 @@ extension AppDelegate {
       }
       // Undo closures captured the previous configuration; drop them with it.
       actionUndoManager.removeAllActions()
-      _lockPositions = configManager.config.lockPositions
+      lockPositions = configManager.config.lockPositions
       configureRecentApplicationTracking()
       configureProfileAutomation()
       restoreDocks()

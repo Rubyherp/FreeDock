@@ -14,7 +14,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       .appendingPathComponent(".config/freedock.json")
   )
   let itemDragCoordinator = DockItemDragCoordinator()
-  var _lockPositions = false
+  var lockPositions = false
   var dockStates: [UUID: DockState] = [:]
   var preferencesStore: DockPreferencesStore?
   var preferencesWindowController: PreferencesWindowController?
@@ -82,7 +82,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_: Notification) {
-    _lockPositions = configManager.config.lockPositions
+    lockPositions = configManager.config.lockPositions
     let shouldPresentOnboarding = OnboardingLaunchPolicy.shouldPresent(
       loadedConfigurationFromDisk: configManager.loadedFromDisk,
       hasCompletedOnboarding: UserDefaults.standard.bool(
@@ -885,10 +885,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc func toggleLockPositions() {
-    _lockPositions.toggle()
-    configManager.config.lockPositions = _lockPositions
+    lockPositions.toggle()
+    configManager.config.lockPositions = lockPositions
     for panel in dockPanels.values {
-      panel.setPositionLocked(_lockPositions)
+      panel.setPositionLocked(lockPositions)
     }
     configManager.save()
     rebuildMenu()
@@ -1047,11 +1047,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: DockPanelDelegate {
-  var lockPositions: Bool {
-    get { _lockPositions }
-    set { _lockPositions = newValue }
-  }
-
   func dockPanelDidMove(_ panel: DockPanel) {
     windowPreviewController.close(
       forDockID: panel.dockID,

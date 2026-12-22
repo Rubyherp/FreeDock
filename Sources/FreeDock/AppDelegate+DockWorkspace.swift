@@ -374,7 +374,7 @@ extension AppDelegate {
     panel.autoHideWhenDocked = config.autoHideWhenDocked
     panel.setContentView(content)
     panel.dockDelegate = self
-    panel.setPositionLocked(_lockPositions)
+    panel.setPositionLocked(lockPositions)
     dockPanels[config.id] = panel
     panel.panelFileDropHandler = { [weak self] urls in
       self?.addDroppedApplications(urls, to: config.id) ?? false
