@@ -1,6 +1,14 @@
 import Cocoa
 import SwiftUI
 
+/// The callbacks a folder stack panel fires for the dock that opened it.
+struct FolderStackPanelActions {
+  let onOpenURL: (URL) -> Void
+  let onClearRecentFiles: () -> Void
+  let onOptionsChanged: (FolderStackOptions) -> Void
+  let onDidClose: () -> Void
+}
+
 @MainActor
 final class FolderStackPanelController: NSObject, NSWindowDelegate {
   let dockID: UUID
@@ -11,10 +19,7 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
   private var sourceRect: CGRect
   private weak var sourceDock: DockPanel?
   private let panel: FolderStackPanel
-  private let onOpenURL: (URL) -> Void
-  private let onClearRecentFiles: () -> Void
-  private let onOptionsChanged: (FolderStackOptions) -> Void
-  private let onDidClose: () -> Void
+  private let actions: FolderStackPanelActions
   private var autoHideToken: UUID?
   // `nonisolated(unsafe)` only so `deinit` can uninstall the monitors this
   // object owns; every other access stays on the main actor.
@@ -29,10 +34,7 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
     sourceRect: CGRect,
     sourceDock: DockPanel,
     recentFiles: [RecentFileRecord],
-    onOpenURL: @escaping (URL) -> Void,
-    onClearRecentFiles: @escaping () -> Void,
-    onOptionsChanged: @escaping (FolderStackOptions) -> Void,
-    onDidClose: @escaping () -> Void
+    actions: FolderStackPanelActions
   ) {
     self.dockID = dockID
     itemID = item.id
@@ -40,15 +42,38 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
     self.recentFiles = recentFiles
     self.sourceRect = sourceRect
     self.sourceDock = sourceDock
-    self.onOpenURL = onOpenURL
-    self.onClearRecentFiles = onClearRecentFiles
-    self.onOptionsChanged = onOptionsChanged
-    self.onDidClose = onDidClose
+    self.actions = actions
     panel = FolderStackPanel(
       contentRect: CGRect(x: 0, y: 0, width: 492, height: 424)
     )
     super.init()
     panel.delegate = self
+  }
+
+  convenience init(
+    dockID: UUID,
+    item: DockItem,
+    sourceRect: CGRect,
+    sourceDock: DockPanel,
+    recentFiles: [RecentFileRecord],
+    onOpenURL: @escaping (URL) -> Void,
+    onClearRecentFiles: @escaping () -> Void,
+    onOptionsChanged: @escaping (FolderStackOptions) -> Void,
+    onDidClose: @escaping () -> Void
+  ) {
+    self.init(
+      dockID: dockID,
+      item: item,
+      sourceRect: sourceRect,
+      sourceDock: sourceDock,
+      recentFiles: recentFiles,
+      actions: FolderStackPanelActions(
+        onOpenURL: onOpenURL,
+        onClearRecentFiles: onClearRecentFiles,
+        onOptionsChanged: onOptionsChanged,
+        onDidClose: onDidClose
+      )
+    )
   }
 
   func show() {
@@ -142,7 +167,7 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
       sourceDock?.endTransientInteraction(autoHideToken)
       self.autoHideToken = nil
     }
-    onDidClose()
+    actions.onDidClose()
   }
 
   func windowWillClose(_: Notification) {
@@ -161,7 +186,7 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
       onOpenContainer: openContainerAction,
       onClearRecentFiles: clearRecentFilesAction,
       onOptionsChanged: { [weak self] options in
-        self?.onOptionsChanged(options)
+        self?.actions.onOptionsChanged(options)
       },
       onClose: { [weak self] in
         self?.close()
@@ -212,13 +237,13 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
   }
 
   private func requestOpen(_ url: URL) {
-    let action = onOpenURL
+    let action = actions.onOpenURL
     close()
     action(url)
   }
 
   private func requestClearRecentFiles() {
-    let action = onClearRecentFiles
+    let action = actions.onClearRecentFiles
     close()
     action()
   }
