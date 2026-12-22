@@ -27,10 +27,12 @@ struct ConfigFloorTests {
     )
   }
 
-  private func mutateJSON(_ data: Data, _ body: (inout [String: Any]) -> Void) throws -> Data {
+  private func mutateJSON(
+    _ data: Data, _ body: (inout [String: Any]) throws -> Void
+  ) throws -> Data {
     var root = try #require(
       try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    body(&root)
+    try body(&root)
     return try JSONSerialization.data(withJSONObject: root)
   }
 
@@ -68,7 +70,7 @@ struct ConfigFloorTests {
   @Test("One unreadable profile still costs only that profile")
   func oneGoodProfileSurvivesOneBad() throws {
     let data = try mutateJSON(sampleData()) { root in
-      var profiles = try! #require(root["profiles"] as? [Any])
+      var profiles = try #require(root["profiles"] as? [Any])
       profiles.append(["nope": true])
       root["profiles"] = profiles
     }
@@ -127,7 +129,7 @@ struct ConfigFloorTests {
     )
     let data = try ConfigFileCodec.encode(config)
     let withoutQuickLaunch = try mutateJSON(data) { root in
-      var shortcuts = try! #require(root["globalShortcuts"] as? [String: Any])
+      var shortcuts = try #require(root["globalShortcuts"] as? [String: Any])
       shortcuts.removeValue(forKey: "quickLaunch")
       root["globalShortcuts"] = shortcuts
     }
