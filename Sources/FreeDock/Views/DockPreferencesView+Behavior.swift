@@ -28,9 +28,7 @@ extension DockPreferencesView {
 
       sliderRow(
         title: "Reveal delay",
-        value: Binding(
-          get: { store.selectedDock?.revealDelay ?? 0.15 },
-          set: { store.updateSelected(.revealDelay($0)) }),
+        value: dockBinding(\.revealDelay, default: 0.15, change: DockPreferenceChange.revealDelay),
         range: DockConfig.revealDelayRange, step: 0.05,
         valueText: String(format: "%.2f s", dock.revealDelay)
       )
@@ -38,9 +36,8 @@ extension DockPreferencesView {
 
       Toggle(
         "Hide in fullscreen apps",
-        isOn: Binding(
-          get: { store.selectedDock?.hideInFullscreen ?? false },
-          set: { store.updateSelected(.hideInFullscreen($0)) }))
+        isOn: dockBinding(
+          \.hideInFullscreen, default: false, change: DockPreferenceChange.hideInFullscreen))
 
       scopedSettingRow(
         "Quick Launch searches all docks",
@@ -49,9 +46,8 @@ extension DockPreferencesView {
       ) {
         Toggle(
           "Quick Launch searches all docks",
-          isOn: Binding(
-            get: { store.selectedDock?.quickLaunchAllDocks ?? false },
-            set: { store.updateSelected(.quickLaunchAllDocks($0)) })
+          isOn: dockBinding(
+            \.quickLaunchAllDocks, default: false, change: DockPreferenceChange.quickLaunchAllDocks)
         )
         .labelsHidden()
         // The row draws the visible label, so the control keeps its own.

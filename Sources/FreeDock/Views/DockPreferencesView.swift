@@ -608,11 +608,22 @@ struct DockPreferencesView: View {
     }
   }
 
-  var orientationBinding: Binding<Orientation> {
+  /// A binding onto one field of the selected dock. Reads fall back to
+  /// `fallback` while no dock is selected; writes go through `updateSelected`
+  /// so clamping and persistence stay in one place.
+  func dockBinding<Value>(
+    _ keyPath: KeyPath<DockConfig, Value>,
+    default fallback: Value,
+    change: @escaping (Value) -> DockPreferenceChange
+  ) -> Binding<Value> {
     Binding(
-      get: { store.selectedDock?.orientation ?? .horizontal },
-      set: { store.updateSelected(.orientation($0)) }
+      get: { store.selectedDock?[keyPath: keyPath] ?? fallback },
+      set: { store.updateSelected(change($0)) }
     )
+  }
+
+  var orientationBinding: Binding<Orientation> {
+    dockBinding(\.orientation, default: .horizontal, change: DockPreferenceChange.orientation)
   }
 
   var launchAtLoginBinding: Binding<Bool> {
@@ -623,17 +634,14 @@ struct DockPreferencesView: View {
   }
 
   var dynamicApplicationsBinding: Binding<Bool> {
-    Binding(
-      get: { store.selectedDock?.showDynamicApplications ?? false },
-      set: { store.updateSelected(.showDynamicApplications($0)) }
-    )
+    dockBinding(
+      \.showDynamicApplications, default: false,
+      change: DockPreferenceChange.showDynamicApplications)
   }
 
   var dynamicApplicationLimitBinding: Binding<Int> {
-    Binding(
-      get: { store.selectedDock?.dynamicApplicationLimit ?? 5 },
-      set: { store.updateSelected(.dynamicApplicationLimit($0)) }
-    )
+    dockBinding(
+      \.dynamicApplicationLimit, default: 5, change: DockPreferenceChange.dynamicApplicationLimit)
   }
 
   func displaySelectionBinding(for dock: DockConfig) -> Binding<UUID?> {
@@ -667,86 +675,53 @@ struct DockPreferencesView: View {
   }
 
   var iconSizeBinding: Binding<Double> {
-    Binding(
-      get: { store.selectedDock?.iconSize ?? 48 },
-      set: { store.updateSelected(.iconSize($0)) }
-    )
+    dockBinding(\.iconSize, default: 48, change: DockPreferenceChange.iconSize)
   }
 
   var magnificationBinding: Binding<Double> {
-    Binding(
-      get: { store.selectedDock?.magnification ?? 1.30 },
-      set: { store.updateSelected(.magnification($0)) }
-    )
+    dockBinding(\.magnification, default: 1.30, change: DockPreferenceChange.magnification)
   }
 
   var magnificationEnabledBinding: Binding<Bool> {
-    Binding(
-      get: { store.selectedDock?.magnificationEnabled ?? true },
-      set: { store.updateSelected(.magnificationEnabled($0)) }
-    )
+    dockBinding(
+      \.magnificationEnabled, default: true, change: DockPreferenceChange.magnificationEnabled)
   }
 
   var itemSpacingBinding: Binding<Double> {
-    Binding(
-      get: { store.selectedDock?.itemSpacing ?? 3 },
-      set: { store.updateSelected(.itemSpacing($0)) }
-    )
+    dockBinding(\.itemSpacing, default: 3, change: DockPreferenceChange.itemSpacing)
   }
 
   var appearanceBinding: Binding<DockAppearance> {
-    Binding(
-      get: { store.selectedDock?.appearance ?? .glass },
-      set: { store.updateSelected(.appearance($0)) }
-    )
+    dockBinding(\.appearance, default: .glass, change: DockPreferenceChange.appearance)
   }
 
   var surfaceOpacityBinding: Binding<Double> {
-    Binding(
-      get: { store.selectedDock?.surfaceOpacity ?? 1 },
-      set: { store.updateSelected(.surfaceOpacity($0)) }
-    )
+    dockBinding(\.surfaceOpacity, default: 1, change: DockPreferenceChange.surfaceOpacity)
   }
 
   var blurStyleBinding: Binding<DockBlurStyle> {
-    Binding(
-      get: { store.selectedDock?.blurStyle ?? .regular },
-      set: { store.updateSelected(.blurStyle($0)) }
-    )
+    dockBinding(\.blurStyle, default: .regular, change: DockPreferenceChange.blurStyle)
   }
 
   var cornerRadiusBinding: Binding<Double> {
-    Binding(
-      get: { store.selectedDock?.cornerRadius ?? 18 },
-      set: { store.updateSelected(.cornerRadius($0)) }
-    )
+    dockBinding(\.cornerRadius, default: 18, change: DockPreferenceChange.cornerRadius)
   }
 
   var shadowStrengthBinding: Binding<Double> {
-    Binding(
-      get: { store.selectedDock?.shadowStrength ?? 1 },
-      set: { store.updateSelected(.shadowStrength($0)) }
-    )
+    dockBinding(\.shadowStrength, default: 1, change: DockPreferenceChange.shadowStrength)
   }
 
   var runningIndicatorsBinding: Binding<Bool> {
-    Binding(
-      get: { store.selectedDock?.showRunningIndicators ?? true },
-      set: { store.updateSelected(.showRunningIndicators($0)) }
-    )
+    dockBinding(
+      \.showRunningIndicators, default: true, change: DockPreferenceChange.showRunningIndicators)
   }
 
   var autoHideBinding: Binding<Bool> {
-    Binding(
-      get: { store.selectedDock?.autoHideWhenDocked ?? true },
-      set: { store.updateSelected(.autoHideWhenDocked($0)) }
-    )
+    dockBinding(
+      \.autoHideWhenDocked, default: true, change: DockPreferenceChange.autoHideWhenDocked)
   }
 
   var autoHideDelayBinding: Binding<Double> {
-    Binding(
-      get: { store.selectedDock?.autoHideDelay ?? 1 },
-      set: { store.updateSelected(.autoHideDelay($0)) }
-    )
+    dockBinding(\.autoHideDelay, default: 1, change: DockPreferenceChange.autoHideDelay)
   }
 }
