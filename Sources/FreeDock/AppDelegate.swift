@@ -597,7 +597,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     shortcutRegistrationWarnings = [:]
     let showHide = settings.showHideDocks
     let didRegisterShowHide = shortcutManager.register(
-      id: 1,
+      id: ShortcutRegistrationID.showHide,
       keyCode: showHide.keyCode,
       modifiers: showHide.modifiers
     ) { [weak self] in
@@ -605,7 +605,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     let quickLaunch = settings.quickLaunch
     let didRegisterQuickLaunch = shortcutManager.register(
-      id: 100,
+      id: ShortcutRegistrationID.quickLaunch,
       keyCode: quickLaunch.keyCode,
       modifiers: quickLaunch.modifiers
     ) { [weak self] in
@@ -626,7 +626,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         continue
       }
       let registered = shortcutManager.register(
-        id: UInt32(index + 1_000),
+        id: ShortcutRegistrationID.profile(index),
         keyCode: shortcut.keyCode,
         modifiers: shortcut.modifiers
       ) { [weak self] in

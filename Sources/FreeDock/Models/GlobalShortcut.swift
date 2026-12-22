@@ -16,6 +16,15 @@ enum GlobalShortcutAction: String, Codable, CaseIterable, Sendable {
   }
 }
 
+enum ShortcutRegistrationID {
+  static let showHide: UInt32 = 1
+  static let quickLaunch: UInt32 = 100
+
+  static func profile(_ index: Int) -> UInt32 {
+    UInt32(index + 1_000)
+  }
+}
+
 struct GlobalShortcut: Codable, Equatable, Hashable, Sendable {
   static let supportedModifierMask =
     UInt32(cmdKey) | UInt32(optionKey) | UInt32(controlKey) | UInt32(shiftKey)

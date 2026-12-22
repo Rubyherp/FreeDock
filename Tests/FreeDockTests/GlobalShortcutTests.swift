@@ -122,6 +122,18 @@ struct GlobalShortcutTests {
         == GlobalShortcutSettings.defaultProfileShortcuts[1])
   }
 
+  @Test("Shortcut registration identifiers are stable and disjoint")
+  func registrationIdentifiers() {
+    #expect(ShortcutRegistrationID.showHide == 1)
+    #expect(ShortcutRegistrationID.quickLaunch == 100)
+    #expect(ShortcutRegistrationID.profile(0) == 1_000)
+    #expect(ShortcutRegistrationID.profile(5) == 1_005)
+    #expect(
+      Set([ShortcutRegistrationID.showHide, ShortcutRegistrationID.quickLaunch])
+        .isDisjoint(with: [ShortcutRegistrationID.profile(0)])
+    )
+  }
+
   @Test("Carbon key codes map to the menu key equivalents AppKit expects")
   func menuKeyEquivalents() {
     func equivalent(_ keyCode: UInt32) -> String? {
