@@ -48,8 +48,8 @@ jobs:
     # rejects the whole workflow file). Render each guard into env once, here,
     # where secrets are allowed, and test the env var downstream.
     env:
-      HAS_SIGNING_CERT: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' }}
-      HAS_NOTARY_CREDS: ${{ secrets.APPLE_ID != '' }}
+      HAS_SIGNING_CERT: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' && secrets.BUILD_CERTIFICATE_PASSWORD != '' && secrets.KEYCHAIN_PASSWORD != '' }}
+      HAS_NOTARY_CREDS: ${{ secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,7 +183,7 @@ jobs:
           codesign -dv --verbose=4 build/FreeDock.app 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
 
       - name: Notarize and staple
-        if: env.HAS_NOTARY_CREDS == 'true'
+        if: env.HAS_NOTARY_CREDS == 'true' && env.HAS_SIGNING_CERT == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
