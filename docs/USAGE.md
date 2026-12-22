@@ -49,6 +49,8 @@ Profiles, docks, themes, shortcuts and automation live in `~/.config/freedock.js
 
 Before overwriting a changed, valid configuration FreeDock rotates `freedock.json.bak`, `.bak.1` and `.bak.2`. A damaged primary file is replaced from the newest valid generation, and **Settings → Backups** offers “Restore last working configuration” — the older two generations are files you can copy back by hand.
 
+> Two more files can sit beside the configuration: `freedock.json.lock`, an advisory lock that stops two running copies racing on a save, and `freedock.json.corrupt-<timestamp>`, a copy of a primary that failed to decode (written before recovery replaces it). Corrupt copies are never pruned automatically — delete them once you no longer need them.
+
 Pinned files and folders use bookmarks, so they follow Finder renames and moves. Dropping onto a folder or Downloads stack moves the file in, Option copies, and an existing destination file is never overwritten.
 
 ## Signing and permissions
