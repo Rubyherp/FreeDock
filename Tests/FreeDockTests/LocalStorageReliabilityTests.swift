@@ -112,6 +112,31 @@ struct LocalStorageReliabilityTests {
     #expect(FileManager.default.fileExists(atPath: other.appendingPathComponent("file.txt").path))
   }
 
+  @MainActor
+  @Test("Recent history survives a failed history-file write")
+  func historySurvivesHistoryWriteFailure() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "fd-history-failure-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appendingPathComponent("freedock.json")
+    // A directory where the history file should be makes the atomic write throw.
+    try FileManager.default.createDirectory(
+      at: ConfigLocalStorage.historyURL(for: path), withIntermediateDirectories: true)
+
+    let manager = ConfigManager(configPath: path)
+    var config = AppConfig(docks: [DockConfig(name: "Work")])
+    config.recentFiles = [
+      RecentFileRecord(path: "/tmp/a.txt", displayName: "a.txt", lastOpenedAt: Date())
+    ]
+    manager.config = config
+    manager.saveNow()
+    await manager.waitForPendingSave()
+
+    let loaded = ConfigManager.load(from: path)
+    #expect(loaded.recentFiles.map(\.path) == ["/tmp/a.txt"])
+  }
+
   @Test("Magnification is bounded and continuous across former cell boundaries")
   func continuousMagnification() {
     for distance in stride(from: -200.0, through: 200.0, by: 4) {
