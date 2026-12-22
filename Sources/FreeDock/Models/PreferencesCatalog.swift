@@ -58,6 +58,9 @@ enum PreferencesCatalog {
     .init(
       "Save current appearance theme", in: .appearance, scope: .application,
       keywords: "theme add new style"),
+    .init(
+      "Manage saved themes", in: .appearance, scope: .application,
+      keywords: "theme delete rename manage"),
 
     // Layout
     .init("Icon size", in: .layout, keywords: "size scale pixels bigger smaller"),
@@ -78,6 +81,9 @@ enum PreferencesCatalog {
     .init("Add files or folders", in: .content, keywords: "add new pin insert"),
     .init("Import from macOS Dock", in: .content, keywords: "import migrate copy"),
     .init(
+      "Import macOS Dock folders", in: .content,
+      keywords: "import macos dock folders stacks"),
+    .init(
       "Clear Recent Files history", in: .content, scope: .application,
       keywords: "erase reset recent documents"),
 
@@ -96,6 +102,7 @@ enum PreferencesCatalog {
 
     // General
     .init("Launch at login", in: .general, keywords: "startup login start automatically"),
+    .init("Restore Defaults", in: .general, keywords: "reset restore shortcuts defaults"),
     .init("Show or hide docks", in: .general, keywords: "shortcut hotkey global toggle"),
     .init("Quick Launch", in: .general, keywords: "shortcut hotkey global search"),
     .init(

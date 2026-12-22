@@ -36,6 +36,16 @@ struct PreferencesCatalogTests {
     #expect(hits.contains { $0.row.title == "Quick Launch" && $0.matchedTokens == 2 })
   }
 
+  @Test("The action rows are findable by name")
+  func actionRowsAreInTheCatalog() {
+    for title in ["Import macOS Dock folders", "Restore Defaults", "Manage saved themes"] {
+      #expect(
+        PreferencesCatalog.rows.contains { $0.title == title },
+        "\(title) has no catalog row"
+      )
+    }
+  }
+
   @Test("An empty or whitespace query returns nothing")
   func emptyQueryReturnsNothing() {
     #expect(PreferencesCatalog.search("").isEmpty)
@@ -78,6 +88,7 @@ struct PreferencesCatalogTests {
         "Copy to other docks",
         "Export current profile",
         "Import profile",
+        "Manage saved themes",
         "Quick Launch searches all docks",
         "Save current appearance theme",
         "Saved themes",
