@@ -247,15 +247,7 @@ final class DockApplicationWindowController {
       if record.application.isHidden {
         _ = record.application.unhide()
       }
-      let didActivate: Bool
-      if #available(macOS 14.0, *) {
-        didActivate = record.application.activate(options: [])
-      } else {
-        didActivate = record.application.activate(
-          options: [.activateIgnoringOtherApps]
-        )
-      }
-      guard didActivate else {
+      guard record.application.activateForFocus() else {
         return .activationRejected
       }
 
@@ -296,15 +288,7 @@ final class DockApplicationWindowController {
       return .applicationNotRunning
     }
 
-    let didActivate: Bool
-    if #available(macOS 14.0, *) {
-      didActivate = record.application.activate(options: [])
-    } else {
-      didActivate = record.application.activate(
-        options: [.activateIgnoringOtherApps]
-      )
-    }
-    guard didActivate else {
+    guard record.application.activateForFocus() else {
       return .activationRejected
     }
 
@@ -1082,5 +1066,18 @@ extension String {
       in: .whitespacesAndNewlines
     )
     return value.isEmpty ? nil : value
+  }
+}
+
+extension NSRunningApplication {
+  /// Activates the application with the option set the running macOS expects:
+  /// the `activateIgnoringOtherApps` option ignores every other app and is
+  /// unavailable from macOS 14 on, where plain activation is the replacement.
+  @MainActor
+  func activateForFocus() -> Bool {
+    if #available(macOS 14.0, *) {
+      return activate(options: [])
+    }
+    return activate(options: [.activateIgnoringOtherApps])
   }
 }
