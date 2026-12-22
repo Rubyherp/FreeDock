@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import Foundation
 import Testing
@@ -119,6 +120,42 @@ struct GlobalShortcutTests {
     #expect(
       settings.shortcut(forProfile: second.id)
         == GlobalShortcutSettings.defaultProfileShortcuts[1])
+  }
+
+  @Test("Carbon key codes map to the menu key equivalents AppKit expects")
+  func menuKeyEquivalents() {
+    func equivalent(_ keyCode: UInt32) -> String? {
+      GlobalShortcut(keyCode: keyCode, modifiers: UInt32(cmdKey)).menuKeyEquivalent
+    }
+
+    #expect(equivalent(UInt32(kVK_ANSI_K)) == "k")
+    #expect(equivalent(UInt32(kVK_ANSI_A)) == "a")
+    #expect(equivalent(UInt32(kVK_ANSI_1)) == "1")
+    #expect(equivalent(UInt32(kVK_Space)) == " ")
+    #expect(equivalent(UInt32(kVK_Return)) == "\r")
+    #expect(equivalent(UInt32(kVK_Tab)) == "\t")
+    #expect(equivalent(UInt32(kVK_Delete)) == "\u{08}")
+    #expect(equivalent(UInt32(kVK_ForwardDelete)) == "\u{F728}")
+    #expect(equivalent(UInt32(kVK_Escape)) == "\u{1B}")
+    #expect(equivalent(UInt32(kVK_LeftArrow)) == "←")
+    #expect(equivalent(UInt32(kVK_DownArrow)) == "↓")
+    #expect(equivalent(UInt32(kVK_PageDown)) == "\u{F72D}")
+    #expect(equivalent(UInt32(kVK_F1)) == "\u{F704}")
+    #expect(equivalent(UInt32(kVK_F12)) == "\u{F70F}")
+    #expect(GlobalShortcut.menuKeyEquivalent(for: "F13") == nil)
+    #expect(GlobalShortcut.menuKeyEquivalent(for: "Unknown") == nil)
+  }
+
+  @Test("Shortcut modifiers map to the menu modifier mask")
+  func menuModifierMasks() {
+    let all = GlobalShortcut(
+      keyCode: UInt32(kVK_ANSI_K),
+      modifiers: UInt32(cmdKey) | UInt32(optionKey) | UInt32(controlKey)
+        | UInt32(shiftKey)
+    )
+    #expect(all.menuModifierFlags == [.command, .option, .control, .shift])
+    let none = GlobalShortcut(keyCode: UInt32(kVK_ANSI_K), modifiers: 0)
+    #expect(none.menuModifierFlags.isEmpty)
   }
 
   @Test("Re-applying a captured profile shortcut restores the original assignment")
