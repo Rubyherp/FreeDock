@@ -6,14 +6,15 @@ import Testing
 @Test("Legacy dock items decode as typed applications and separators")
 func dockItemLegacyMigration() throws {
   let appID = UUID()
-  let appData = """
+  let appData = Data(
+    """
     {
       "id": "\(appID.uuidString)",
       "appPath": "/Applications/Safari.app",
       "label": "Safari",
       "isSeparator": false
     }
-    """.data(using: .utf8)!
+    """.utf8)
   let app = try JSONDecoder().decode(DockItem.self, from: appData)
 
   #expect(app.id == appID)
@@ -23,13 +24,14 @@ func dockItemLegacyMigration() throws {
   #expect(!app.isSeparator)
   #expect(app.folderOptions == nil)
 
-  let separatorData = """
+  let separatorData = Data(
+    """
     {
       "id": "\(UUID().uuidString)",
       "appPath": "/a/legacy/value/that/must/be/ignored",
       "isSeparator": true
     }
-    """.data(using: .utf8)!
+    """.utf8)
   let separator = try JSONDecoder().decode(DockItem.self, from: separatorData)
 
   #expect(separator.kind == .separator)
@@ -89,7 +91,8 @@ func typedDockItemsRoundTrip() throws {
 
 @Test("Unknown item and folder option values migrate tolerantly")
 func dockItemUnknownValueFallbacks() throws {
-  let unknownKindData = """
+  let unknownKindData = Data(
+    """
     {
       "id": "\(UUID().uuidString)",
       "path": "/tmp/example",
@@ -97,7 +100,7 @@ func dockItemUnknownValueFallbacks() throws {
       "kind": "future-smart-stack",
       "isSeparator": false
     }
-    """.data(using: .utf8)!
+    """.utf8)
   let unknownKind = try JSONDecoder().decode(
     DockItem.self,
     from: unknownKindData
@@ -106,7 +109,8 @@ func dockItemUnknownValueFallbacks() throws {
   #expect(unknownKind.kind == .application)
   #expect(unknownKind.path == "/tmp/example")
 
-  let folderData = """
+  let folderData = Data(
+    """
     {
       "id": "\(UUID().uuidString)",
       "path": "/tmp/folder",
@@ -118,7 +122,7 @@ func dockItemUnknownValueFallbacks() throws {
         "showHiddenFiles": "not-a-boolean"
       }
     }
-    """.data(using: .utf8)!
+    """.utf8)
   let folder = try JSONDecoder().decode(DockItem.self, from: folderData)
 
   #expect(folder.kind == .folder)
