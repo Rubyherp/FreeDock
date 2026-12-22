@@ -141,10 +141,9 @@ final class WindowPreviewPanelController {
   private var thumbnailTask: Task<Void, Never>?
   private var hostingView: WindowPreviewHostingView<WindowPreviewView>?
   private var autoHideToken: UUID?
-  // `nonisolated(unsafe)` only so `deinit` can uninstall the monitors this
-  // object owns; every other access stays on the main actor.
-  nonisolated(unsafe) private var localEventMonitor: Any?
-  nonisolated(unsafe) private var globalEventMonitor: Any?
+  /// Owns the local and global dismiss monitors; its deinit removes them, so
+  /// a released controller never leaves event taps behind.
+  private let dismissMonitor = PanelDismissMonitor()
   private var isExplicitPresentation = false
   private var keyboardSelection =
     WindowPreviewKeyboardSelection()
@@ -997,49 +996,34 @@ final class WindowPreviewPanelController {
   }
 
   private func installEventMonitors() {
-    guard localEventMonitor == nil,
-      globalEventMonitor == nil
-    else {
-      return
-    }
-
     let monitoredSessionID = hoverState.session?.id
-    localEventMonitor = NSEvent.addLocalMonitorForEvents(
-      matching: [
-        .keyDown,
-        .leftMouseDown,
-        .rightMouseDown,
-      ]
-    ) { [weak self] event in
-      guard let self else { return event }
-      if event.type == .keyDown {
-        return self.handleKeyboardEvent(
-          event,
-          monitoredSessionID: monitoredSessionID
-        ) ? nil : event
-      }
-      guard
-        event.type == .leftMouseDown
-          || event.type == .rightMouseDown,
-        event.window !== self.panel
-      else {
+    dismissMonitor.install(
+      localHandler: { [weak self] event in
+        guard let self else { return event }
+        if event.type == .keyDown {
+          return self.handleKeyboardEvent(
+            event,
+            monitoredSessionID: monitoredSessionID
+          ) ? nil : event
+        }
+        guard
+          event.type == .leftMouseDown
+            || event.type == .rightMouseDown,
+          event.window !== self.panel
+        else {
+          return event
+        }
+        let point =
+          event.window.map {
+            $0.convertPoint(toScreen: event.locationInWindow)
+          } ?? NSEvent.mouseLocation
+        if self.target?.sourceRect.contains(point) == true {
+          return event
+        }
+        self.close(resetNativeController: false)
         return event
-      }
-      let point =
-        event.window.map {
-          $0.convertPoint(toScreen: event.locationInWindow)
-        } ?? NSEvent.mouseLocation
-      if self.target?.sourceRect.contains(point) == true {
-        return event
-      }
-      self.close(resetNativeController: false)
-      return event
-    }
-
-    globalEventMonitor = NSEvent.addGlobalMonitorForEvents(
-      matching: [.leftMouseDown, .rightMouseDown]
-    ) { [weak self] _ in
-      Task { @MainActor [weak self] in
+      },
+      globalHandler: { [weak self] in
         guard let self,
           WindowPreviewPanelEventPolicy
             .shouldCloseForGlobalClick(
@@ -1053,24 +1037,13 @@ final class WindowPreviewPanelController {
         }
         self.close(resetNativeController: false)
       }
-    }
+    )
   }
 
   private func removeEventMonitors() {
-    if let localEventMonitor {
-      NSEvent.removeMonitor(localEventMonitor)
-      self.localEventMonitor = nil
-    }
-    if let globalEventMonitor {
-      NSEvent.removeMonitor(globalEventMonitor)
-      self.globalEventMonitor = nil
-    }
+    dismissMonitor.remove()
   }
 
-  deinit {
-    if let localEventMonitor { NSEvent.removeMonitor(localEventMonitor) }
-    if let globalEventMonitor { NSEvent.removeMonitor(globalEventMonitor) }
-  }
 }
 
 private struct PreviewThumbnailResult: @unchecked Sendable {

@@ -21,10 +21,9 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
   private let panel: FolderStackPanel
   private let actions: FolderStackPanelActions
   private var autoHideToken: UUID?
-  // `nonisolated(unsafe)` only so `deinit` can uninstall the monitors this
-  // object owns; every other access stays on the main actor.
-  nonisolated(unsafe) private var localEventMonitor: Any?
-  nonisolated(unsafe) private var globalEventMonitor: Any?
+  /// Owns the local and global dismiss monitors; its deinit removes them, so
+  /// a released controller never leaves event taps behind.
+  private let dismissMonitor = PanelDismissMonitor()
   private var isClosed = false
   private let interaction = FolderStackInteraction()
 
@@ -249,62 +248,45 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
   }
 
   private func installEventMonitors() {
-    localEventMonitor = NSEvent.addLocalMonitorForEvents(
-      matching: [.keyDown, .leftMouseDown, .rightMouseDown]
-    ) { [weak self] event in
-      guard let self else { return event }
+    dismissMonitor.install(
+      localHandler: { [weak self] event in
+        guard let self else { return event }
 
-      if event.type == .keyDown, event.keyCode == 53 {
+        if event.type == .keyDown, event.keyCode == 53 {
+          self.close()
+          return nil
+        }
+        if event.type == .keyDown, event.window === self.panel,
+          self.interaction.handleKey?(event.keyCode, event.modifierFlags) == true
+        {
+          return nil
+        }
+        guard
+          event.type == .leftMouseDown
+            || event.type == .rightMouseDown,
+          event.window !== self.panel
+        else {
+          return event
+        }
+
+        let point =
+          event.window.map {
+            $0.convertPoint(toScreen: event.locationInWindow)
+          } ?? NSEvent.mouseLocation
+        if self.sourceRect.contains(point) {
+          return event
+        }
         self.close()
-        return nil
-      }
-      if event.type == .keyDown, event.window === self.panel,
-        self.interaction.handleKey?(event.keyCode, event.modifierFlags) == true
-      {
-        return nil
-      }
-      guard
-        event.type == .leftMouseDown
-          || event.type == .rightMouseDown,
-        event.window !== self.panel
-      else {
         return event
-      }
-
-      let point =
-        event.window.map {
-          $0.convertPoint(toScreen: event.locationInWindow)
-        } ?? NSEvent.mouseLocation
-      if self.sourceRect.contains(point) {
-        return event
-      }
-      self.close()
-      return event
-    }
-
-    globalEventMonitor = NSEvent.addGlobalMonitorForEvents(
-      matching: [.leftMouseDown, .rightMouseDown]
-    ) { [weak self] _ in
-      Task { @MainActor in
+      },
+      globalHandler: { [weak self] in
         self?.close()
       }
-    }
+    )
   }
 
   private func removeEventMonitors() {
-    if let localEventMonitor {
-      NSEvent.removeMonitor(localEventMonitor)
-      self.localEventMonitor = nil
-    }
-    if let globalEventMonitor {
-      NSEvent.removeMonitor(globalEventMonitor)
-      self.globalEventMonitor = nil
-    }
-  }
-
-  deinit {
-    if let localEventMonitor { NSEvent.removeMonitor(localEventMonitor) }
-    if let globalEventMonitor { NSEvent.removeMonitor(globalEventMonitor) }
+    dismissMonitor.remove()
   }
 }
 
