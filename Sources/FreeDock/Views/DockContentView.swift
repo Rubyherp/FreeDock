@@ -355,23 +355,7 @@ struct DockContentView: View {
       .background(dockSurface)
       .overlay(dropZoneHighlight)
       .overlay(alignment: .trailing) {
-        if resizableItemCount > 0 && !panel.isPositionLocked {
-          DockResizeHandleRepresentable(
-            panel: panel,
-            orientation: orientation,
-            resizableItemCount: resizableItemCount
-          )
-          .frame(width: DockShelfLayout.resizeHandleThickness)
-          .help("Drag to resize this dock")
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel("Resize \(state.name) dock")
-          .accessibilityValue(
-            "\(Int(iconSize.rounded())) pixel icons"
-          )
-          .accessibilityHint(
-            "Drag horizontally to change icon size."
-          )
-        }
+        resizeHandleOverlay
       }
       .padding(.top, magnificationHeadroom)
     } else {
@@ -384,23 +368,7 @@ struct DockContentView: View {
       .background(dockSurface)
       .overlay(dropZoneHighlight)
       .overlay(alignment: .bottom) {
-        if resizableItemCount > 0 && !panel.isPositionLocked {
-          DockResizeHandleRepresentable(
-            panel: panel,
-            orientation: orientation,
-            resizableItemCount: resizableItemCount
-          )
-          .frame(height: DockShelfLayout.resizeHandleThickness)
-          .help("Drag to resize this dock")
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel("Resize \(state.name) dock")
-          .accessibilityValue(
-            "\(Int(iconSize.rounded())) pixel icons"
-          )
-          .accessibilityHint(
-            "Drag vertically to change icon size."
-          )
-        }
+        resizeHandleOverlay
       }
       .padding(.horizontal, magnificationHeadroom * 0.52)
     }
@@ -426,32 +394,72 @@ struct DockContentView: View {
     )
   }
 
-  @ViewBuilder
   var dockMoveHandle: some View {
-    if orientation == .horizontal {
+    dockHandle(
+      orientation: orientation,
+      horizontalFrame: (width: 16, height: iconSize + 11),
+      verticalFrame: (width: iconSize + 11, height: 16),
+      help: "Drag to move this dock",
+      label: "Move \(state.name) dock",
+      hint: "Drag to reposition the dock on this display."
+    ) {
       DockDragHandleRepresentable(
         panel: panel,
         orientation: orientation
       )
-      .frame(width: 16, height: iconSize + 11)
-      .help("Drag to move this dock")
+    }
+  }
+
+  @ViewBuilder
+  var resizeHandleOverlay: some View {
+    if resizableItemCount > 0 && !panel.isPositionLocked {
+      dockHandle(
+        orientation: orientation,
+        horizontalFrame: (width: DockShelfLayout.resizeHandleThickness, height: nil),
+        verticalFrame: (width: nil, height: DockShelfLayout.resizeHandleThickness),
+        help: "Drag to resize this dock",
+        label: "Resize \(state.name) dock",
+        value: "\(Int(iconSize.rounded())) pixel icons",
+        hint: orientation == .horizontal
+          ? "Drag horizontally to change icon size."
+          : "Drag vertically to change icon size."
+      ) {
+        DockResizeHandleRepresentable(
+          panel: panel,
+          orientation: orientation,
+          resizableItemCount: resizableItemCount
+        )
+      }
+    }
+  }
+
+  /// Shared chrome for the dock's drag handles. Each handle swaps its long
+  /// axis with the dock's orientation and keeps its own help text and
+  /// accessibility description.
+  @ViewBuilder
+  private func dockHandle<Handle: View>(
+    orientation: Orientation,
+    horizontalFrame: (width: CGFloat?, height: CGFloat?),
+    verticalFrame: (width: CGFloat?, height: CGFloat?),
+    help: String,
+    label: String,
+    value: String? = nil,
+    hint: String,
+    @ViewBuilder handle: () -> Handle
+  ) -> some View {
+    let frame = orientation == .horizontal ? horizontalFrame : verticalFrame
+    let chrome = handle()
+      .frame(width: frame.width, height: frame.height)
+      .help(help)
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel("Move \(state.name) dock")
-      .accessibilityHint(
-        "Drag to reposition the dock on this display."
-      )
+      .accessibilityLabel(label)
+    if let value {
+      chrome
+        .accessibilityValue(value)
+        .accessibilityHint(hint)
     } else {
-      DockDragHandleRepresentable(
-        panel: panel,
-        orientation: orientation
-      )
-      .frame(width: iconSize + 11, height: 16)
-      .help("Drag to move this dock")
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel("Move \(state.name) dock")
-      .accessibilityHint(
-        "Drag to reposition the dock on this display."
-      )
+      chrome
+        .accessibilityHint(hint)
     }
   }
 
