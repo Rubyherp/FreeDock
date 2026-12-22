@@ -4,204 +4,198 @@ import Testing
 @testable import FreeDock
 
 @MainActor
-@Test("Immediate background saves preserve import ordering and backups")
-func backgroundSaveOrdering() async throws {
-  let directory = try makeTemporaryDirectory("save-order")
-  defer { try? FileManager.default.removeItem(at: directory) }
-  let path = directory.appendingPathComponent("freedock.json")
-  let manager = ConfigManager(configPath: path)
-  manager.config = AppConfig(docks: [DockConfig(name: "Before import")])
-  manager.saveNow()
-  manager.config = AppConfig(docks: [DockConfig(name: "Imported")])
-  manager.saveNow()
-  await manager.waitForPendingSave()
-  #expect(ConfigManager.load(from: path).docks.first?.name == "Imported")
-  #expect(
-    ConfigManager.load(from: path.appendingPathExtension("bak")).docks.first?.name
-      == "Before import")
-}
+@Suite("Config manager")
+struct ConfigManagerTests {
+  @Test("Immediate background saves preserve import ordering and backups")
+  func backgroundSaveOrdering() async throws {
+    let directory = try makeTemporaryDirectory("save-order")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    manager.config = AppConfig(docks: [DockConfig(name: "Before import")])
+    manager.saveNow()
+    manager.config = AppConfig(docks: [DockConfig(name: "Imported")])
+    manager.saveNow()
+    await manager.waitForPendingSave()
+    #expect(ConfigManager.load(from: path).docks.first?.name == "Imported")
+    #expect(
+      ConfigManager.load(from: path.appendingPathExtension("bak")).docks.first?.name
+        == "Before import")
+  }
 
-@MainActor
-@Test("ConfigManager saves and reloads config")
-func saveAndLoad() throws {
-  let tempDir = try makeTemporaryDirectory("config-save")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
+  @Test("ConfigManager saves and reloads config")
+  func saveAndLoad() throws {
+    let tempDir = try makeTemporaryDirectory("config-save")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
 
-  let path = tempDir.appendingPathComponent("freedock.json")
-  let mgr = ConfigManager(configPath: path)
-  #expect(!mgr.loadedFromDisk)
-  mgr.config = AppConfig(docks: [DockConfig(name: "Saved")])
-  mgr.save()
-  mgr.saveImmediately()
+    let path = tempDir.appendingPathComponent("freedock.json")
+    let mgr = ConfigManager(configPath: path)
+    #expect(!mgr.loadedFromDisk)
+    mgr.config = AppConfig(docks: [DockConfig(name: "Saved")])
+    mgr.save()
+    mgr.saveImmediately()
 
-  let loader = ConfigManager(configPath: path)
-  #expect(loader.loadedFromDisk)
-  #expect(loader.config.docks.count == 1)
-  let dock = try #require(loader.config.docks.first)
-  #expect(dock.name == "Saved")
-}
+    let loader = ConfigManager(configPath: path)
+    #expect(loader.loadedFromDisk)
+    #expect(loader.config.docks.count == 1)
+    let dock = try #require(loader.config.docks.first)
+    #expect(dock.name == "Saved")
+  }
 
-@MainActor
-@Test("Backup file is created on save")
-func backupCreated() throws {
-  let tempDir = try makeTemporaryDirectory("config-backup")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
+  @Test("Backup file is created on save")
+  func backupCreated() throws {
+    let tempDir = try makeTemporaryDirectory("config-backup")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
 
-  let path = tempDir.appendingPathComponent("freedock.json")
-  let backupPath = tempDir.appendingPathComponent("freedock.json.bak")
+    let path = tempDir.appendingPathComponent("freedock.json")
+    let backupPath = tempDir.appendingPathComponent("freedock.json.bak")
 
-  let mgr = ConfigManager(configPath: path)
-  mgr.config = AppConfig(docks: [DockConfig(name: "v1")])
-  mgr.saveImmediately()
-  mgr.config = AppConfig(docks: [DockConfig(name: "v2")])
-  mgr.saveImmediately()
+    let mgr = ConfigManager(configPath: path)
+    mgr.config = AppConfig(docks: [DockConfig(name: "v1")])
+    mgr.saveImmediately()
+    mgr.config = AppConfig(docks: [DockConfig(name: "v2")])
+    mgr.saveImmediately()
 
-  let backupData = try Data(contentsOf: backupPath)
-  let backup = try JSONDecoder().decode(AppConfig.self, from: backupData)
-  let backupDock = try #require(backup.docks.first)
-  #expect(backupDock.name == "v1")
-}
+    let backupData = try Data(contentsOf: backupPath)
+    let backup = try JSONDecoder().decode(AppConfig.self, from: backupData)
+    let backupDock = try #require(backup.docks.first)
+    #expect(backupDock.name == "v1")
+  }
 
-@MainActor
-@Test("Load returns empty config for missing file")
-func missingFile() throws {
-  let tempDir = try makeTemporaryDirectory("config-missing")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
-  let path = tempDir.appendingPathComponent("nonexistent.json")
-  let mgr = ConfigManager(configPath: path)
-  #expect(!mgr.loadedFromDisk)
-  #expect(mgr.config.docks.isEmpty)
-}
+  @Test("Load returns empty config for missing file")
+  func missingFile() throws {
+    let tempDir = try makeTemporaryDirectory("config-missing")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+    let path = tempDir.appendingPathComponent("nonexistent.json")
+    let mgr = ConfigManager(configPath: path)
+    #expect(!mgr.loadedFromDisk)
+    #expect(mgr.config.docks.isEmpty)
+  }
 
-@MainActor
-@Test("ConfigManager keeps three rotating backup generations")
-func rotatingBackups() throws {
-  let tempDir = try makeTemporaryDirectory("config-rotating")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
+  @Test("ConfigManager keeps three rotating backup generations")
+  func rotatingBackups() throws {
+    let tempDir = try makeTemporaryDirectory("config-rotating")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
 
-  let path = tempDir.appendingPathComponent("freedock.json")
-  let manager = ConfigManager(configPath: path)
-  for version in 1...4 {
-    manager.config = AppConfig(docks: [
-      DockConfig(name: "v\(version)")
-    ])
+    let path = tempDir.appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    for version in 1...4 {
+      manager.config = AppConfig(docks: [
+        DockConfig(name: "v\(version)")
+      ])
+      manager.saveImmediately()
+    }
+
+    let names = try [".bak", ".bak.1", ".bak.2"].map { suffix in
+      let data = try Data(contentsOf: URL(fileURLWithPath: path.path + suffix))
+      let decoded = try ConfigFileCodec.decode(data)
+      return try #require(decoded.docks.first).name
+    }
+    #expect(names == ["v3", "v2", "v1"])
+  }
+
+  @Test("ConfigManager recovers from the newest valid backup")
+  func recoversFromBackup() throws {
+    let tempDir = try makeTemporaryDirectory("config-recovery")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let path = tempDir.appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    manager.config = AppConfig(docks: [DockConfig(name: "Working")])
     manager.saveImmediately()
-  }
-
-  let names = try [".bak", ".bak.1", ".bak.2"].map { suffix in
-    let data = try Data(contentsOf: URL(fileURLWithPath: path.path + suffix))
-    let decoded = try ConfigFileCodec.decode(data)
-    return try #require(decoded.docks.first).name
-  }
-  #expect(names == ["v3", "v2", "v1"])
-}
-
-@MainActor
-@Test("ConfigManager recovers from the newest valid backup")
-func recoversFromBackup() throws {
-  let tempDir = try makeTemporaryDirectory("config-recovery")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
-
-  let path = tempDir.appendingPathComponent("freedock.json")
-  let manager = ConfigManager(configPath: path)
-  manager.config = AppConfig(docks: [DockConfig(name: "Working")])
-  manager.saveImmediately()
-  manager.config = AppConfig(docks: [DockConfig(name: "Current")])
-  manager.saveImmediately()
-  try Data("not json".utf8).write(to: path)
-
-  let recovered = ConfigManager(configPath: path)
-  #expect(recovered.loadedFromDisk)
-  #expect(recovered.loadSource == .backup(0))
-  let recoveredDock = try #require(recovered.config.docks.first)
-  #expect(recoveredDock.name == "Working")
-}
-
-@MainActor
-@Test("ConfigManager skips corrupt backup generations")
-func skipsCorruptBackups() throws {
-  let tempDir = try makeTemporaryDirectory("config-corrupt-backup")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
-
-  let path = tempDir.appendingPathComponent("freedock.json")
-  let manager = ConfigManager(configPath: path)
-  for version in 1...3 {
-    manager.config = AppConfig(docks: [DockConfig(name: "v\(version)")])
+    manager.config = AppConfig(docks: [DockConfig(name: "Current")])
     manager.saveImmediately()
+    try Data("not json".utf8).write(to: path)
+
+    let recovered = ConfigManager(configPath: path)
+    #expect(recovered.loadedFromDisk)
+    #expect(recovered.loadSource == .backup(0))
+    let recoveredDock = try #require(recovered.config.docks.first)
+    #expect(recoveredDock.name == "Working")
   }
-  try Data("corrupt primary".utf8).write(to: path)
-  try Data("corrupt newest backup".utf8).write(
-    to: URL(fileURLWithPath: path.path + ".bak")
-  )
 
-  let recovered = ConfigManager(configPath: path)
-  #expect(recovered.loadSource == .backup(1))
-  let recoveredDock = try #require(recovered.config.docks.first)
-  #expect(recoveredDock.name == "v1")
-}
+  @Test("ConfigManager skips corrupt backup generations")
+  func skipsCorruptBackups() throws {
+    let tempDir = try makeTemporaryDirectory("config-corrupt-backup")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
 
-@MainActor
-@Test("Saving after corruption preserves the valid backup")
-func corruptPrimaryIsNotRotated() throws {
-  let tempDir = try makeTemporaryDirectory("config-preserve-backup")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
+    let path = tempDir.appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    for version in 1...3 {
+      manager.config = AppConfig(docks: [DockConfig(name: "v\(version)")])
+      manager.saveImmediately()
+    }
+    try Data("corrupt primary".utf8).write(to: path)
+    try Data("corrupt newest backup".utf8).write(
+      to: URL(fileURLWithPath: path.path + ".bak")
+    )
 
-  let path = tempDir.appendingPathComponent("freedock.json")
-  let manager = ConfigManager(configPath: path)
-  manager.config = AppConfig(docks: [DockConfig(name: "Safe")])
-  manager.saveImmediately()
-  manager.config = AppConfig(docks: [DockConfig(name: "Current")])
-  manager.saveImmediately()
-  try Data("corrupt".utf8).write(to: path)
+    let recovered = ConfigManager(configPath: path)
+    #expect(recovered.loadSource == .backup(1))
+    let recoveredDock = try #require(recovered.config.docks.first)
+    #expect(recoveredDock.name == "v1")
+  }
 
-  let recovered = ConfigManager(configPath: path)
-  recovered.saveImmediately()
+  @Test("Saving after corruption preserves the valid backup")
+  func corruptPrimaryIsNotRotated() throws {
+    let tempDir = try makeTemporaryDirectory("config-preserve-backup")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
 
-  let backup = try ConfigFileCodec.decode(
-    Data(
-      contentsOf: URL(fileURLWithPath: path.path + ".bak")
-    ))
-  let backupDock = try #require(backup.docks.first)
-  #expect(backupDock.name == "Safe")
-  let reloadedDock = try #require(ConfigManager.load(from: path).docks.first)
-  #expect(reloadedDock.name == "Safe")
-}
+    let path = tempDir.appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    manager.config = AppConfig(docks: [DockConfig(name: "Safe")])
+    manager.saveImmediately()
+    manager.config = AppConfig(docks: [DockConfig(name: "Current")])
+    manager.saveImmediately()
+    try Data("corrupt".utf8).write(to: path)
 
-@MainActor
-@Test("Manual restore persists the latest working backup")
-func manualRestore() async throws {
-  let tempDir = try makeTemporaryDirectory("config-restore")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
+    let recovered = ConfigManager(configPath: path)
+    recovered.saveImmediately()
 
-  let path = tempDir.appendingPathComponent("freedock.json")
-  let manager = ConfigManager(configPath: path)
-  manager.config = AppConfig(docks: [DockConfig(name: "Previous")])
-  manager.saveImmediately()
-  manager.config = AppConfig(docks: [DockConfig(name: "Current")])
-  manager.saveImmediately()
+    let backup = try ConfigFileCodec.decode(
+      Data(
+        contentsOf: URL(fileURLWithPath: path.path + ".bak")
+      ))
+    let backupDock = try #require(backup.docks.first)
+    #expect(backupDock.name == "Safe")
+    let reloadedDock = try #require(ConfigManager.load(from: path).docks.first)
+    #expect(reloadedDock.name == "Safe")
+  }
 
-  #expect(await manager.restoreLatestBackup())
-  let restoredDock = try #require(manager.config.docks.first)
-  #expect(restoredDock.name == "Previous")
-  let reloadedDock = try #require(ConfigManager.load(from: path).docks.first)
-  #expect(reloadedDock.name == "Previous")
-}
+  @Test("Manual restore persists the latest working backup")
+  func manualRestore() async throws {
+    let tempDir = try makeTemporaryDirectory("config-restore")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
 
-@MainActor
-@Test("ConfigManager creates a missing configuration directory")
-func createsMissingDirectory() throws {
-  let tempDir = try makeTemporaryDirectory("config-create-dir")
-  defer { try? FileManager.default.removeItem(at: tempDir) }
+    let path = tempDir.appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    manager.config = AppConfig(docks: [DockConfig(name: "Previous")])
+    manager.saveImmediately()
+    manager.config = AppConfig(docks: [DockConfig(name: "Current")])
+    manager.saveImmediately()
 
-  let path =
-    tempDir
-    .appendingPathComponent("nested")
-    .appendingPathComponent("freedock.json")
-  let manager = ConfigManager(configPath: path)
-  manager.config = AppConfig(docks: [DockConfig(name: "Saved")])
-  manager.saveImmediately()
+    #expect(await manager.restoreLatestBackup())
+    let restoredDock = try #require(manager.config.docks.first)
+    #expect(restoredDock.name == "Previous")
+    let reloadedDock = try #require(ConfigManager.load(from: path).docks.first)
+    #expect(reloadedDock.name == "Previous")
+  }
 
-  #expect(FileManager.default.fileExists(atPath: path.path))
-  let savedDock = try #require(ConfigManager.load(from: path).docks.first)
-  #expect(savedDock.name == "Saved")
+  @Test("ConfigManager creates a missing configuration directory")
+  func createsMissingDirectory() throws {
+    let tempDir = try makeTemporaryDirectory("config-create-dir")
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let path =
+      tempDir
+      .appendingPathComponent("nested")
+      .appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    manager.config = AppConfig(docks: [DockConfig(name: "Saved")])
+    manager.saveImmediately()
+
+    #expect(FileManager.default.fileExists(atPath: path.path))
+    let savedDock = try #require(ConfigManager.load(from: path).docks.first)
+    #expect(savedDock.name == "Saved")
+  }
 }
