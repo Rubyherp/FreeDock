@@ -115,7 +115,7 @@ The launcher works without optional macOS permissions. Enable these in **Setting
 | Accessibility | Discovering and focusing application windows |
 | Screen Recording | Live window thumbnails; title and app-icon cards work without it |
 
-Window discovery and thumbnails stay on your Mac; thumbnails are cached in memory and never saved to disk. Recent Files tracks documents opened through FreeDock, keeps 50 by default (up to 100), and can be cleared. The app has no networking code, analytics, telemetry, ads, accounts or paywalls.
+Window discovery and thumbnails stay on your Mac; thumbnails are cached in memory and never saved to disk. Recent Files tracks documents opened through FreeDock, keeps the 50 most recent, and can be cleared. The app has no networking code, analytics, telemetry, ads, accounts or paywalls.
 
 Local builds are ad-hoc signed, so rebuilding may require granting window permissions again. [Configuration, recovery and signing →](docs/USAGE.md)
 
