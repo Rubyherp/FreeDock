@@ -28,6 +28,13 @@ jobs:
           # Full history so the whitespace gate can resolve origin/main.
           fetch-depth: 0
 
+      # Workflow shell blocks were never linted; actionlint reads the `run:`
+      # scripts, the expression syntax and the event/job wiring.
+      - name: Lint workflows
+        run: |
+          brew install actionlint
+          actionlint
+
       # Whole-repository strict lint: ~5s, so a changed-file loop would only
       # add steps without covering anything extra.
       - name: Format gate (whole repository)
