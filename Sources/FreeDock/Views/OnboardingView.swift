@@ -539,7 +539,7 @@ struct OnboardingView: View {
       Spacer()
 
       if progress.isLastStep {
-        Button("Open Preferences") { onFinish(true) }
+        Button("Open Settings") { onFinish(true) }
           .buttonStyle(.bordered)
         Button("Start Using FreeDock") { onFinish(false) }
           .buttonStyle(.borderedProminent)
