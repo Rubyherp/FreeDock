@@ -6,11 +6,11 @@
 
 **Docks.** Unlimited horizontal or vertical docks; per-dock resize, magnification, snap and auto-hide, plus one app-wide position lock; positions restored after a display reconnects; overflow scrolling on small screens.
 
-**Content.** Pin applications, documents, folders, separators, smart stacks and Trash; an optional, append-only import from the macOS Dock covers pinned apps, folders and stacks (Preferences → Content); reorder within a dock or drag between docks (hold Option to copy); browse folder stacks in grid or list, drill in with Return and back out with `⌘←`; drop Finder files onto an app or Trash.
+**Content.** Pin applications, documents, folders, separators, smart stacks and Trash; an optional, append-only import from the macOS Dock covers pinned apps, folders and stacks (Preferences → Content); reorder within a dock or drag between docks (hold Option to copy); browse folder stacks in grid or list, drill in with Return and back out with `⌘←`; drop Finder files onto an app or Trash. Hovering a preview card shows Minimize and Close buttons; middle-clicking a card closes that window.
 
 **Profiles and navigation.** Separate profiles for work, focus or a single project; switch by menu, global shortcut, active app or connected display; Quick Launch (`⌘⇧Space`) searches the nearest dock from the keyboard; export or import a whole configuration or one profile.
 
-**Native behaviour.** Running indicators and optional recent/running apps; native context menus everywhere; Reduce Motion, Increased Contrast, VoiceOver and full keyboard navigation respected; optional launch at login.
+**Native behaviour.** Running indicators and optional recent/running apps; native context menus everywhere; Reduce Motion, Increased Contrast, VoiceOver, and full keyboard navigation in Settings, Quick Launch and menus respected; optional launch at login.
 
 **Reliability.** Atomic saves to `~/.config/freedock.json` with three rotating recovery generations and automatic recovery from a damaged file; session undo for destructive dock, profile, theme, history and item actions; regression tests for hide/reveal, resizing, reordering, Trash and multi-display recovery.
 
