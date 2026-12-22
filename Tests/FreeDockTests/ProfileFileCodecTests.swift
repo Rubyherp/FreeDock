@@ -31,7 +31,7 @@ struct ProfileFileCodecTests {
   }
 
   @Test("Materialized profiles receive fresh nested identities")
-  func freshIdentities() {
+  func freshIdentities() throws {
     let original = DockProfile(
       name: "Work",
       docks: [
@@ -53,10 +53,17 @@ struct ProfileFileCodecTests {
       shortcut: nil
     ).materializedProfile(named: "Work 2")
 
+    let originalDock = try #require(original.docks.first)
+    let importedDock = try #require(imported.docks.first)
+    let originalItem = try #require(originalDock.items.first)
+    let importedItem = try #require(importedDock.items.first)
+    let originalRule = try #require(original.automationRules.first)
+    let importedRule = try #require(imported.automationRules.first)
+
     #expect(imported.id != original.id)
-    #expect(imported.docks[0].id != original.docks[0].id)
-    #expect(imported.docks[0].items[0].id != original.docks[0].items[0].id)
-    #expect(imported.automationRules[0].id != original.automationRules[0].id)
+    #expect(importedDock.id != originalDock.id)
+    #expect(importedItem.id != originalItem.id)
+    #expect(importedRule.id != originalRule.id)
   }
 
   @Test("Future profile archive versions are rejected")
