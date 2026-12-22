@@ -34,9 +34,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   /// `rebuildMenu()` runs configureGlobalShortcutsIfNeeded() every time.
   var attemptedShortcutSettings: GlobalShortcutSettings?
   var shortcutRegistrationWarnings: [String: String] = [:]
-  var observesProfileAutomation = false
-  var displayAutomationFallback: (profileID: UUID, triggeredProfileID: UUID)?
-  var isActivatingDisplayAutomation = false
+  var displayAutomation = DisplayAutomationState()
   /// Display ids seen at the last topology change. `applicationDidChangeScreenParameters`
   /// also fires for resolution, scaling and arrangement changes; only a real
   /// connect/disconnect may fire the display automation rules.

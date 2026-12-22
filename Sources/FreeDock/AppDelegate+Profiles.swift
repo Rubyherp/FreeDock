@@ -15,7 +15,7 @@ extension AppDelegate {
     else { return }
 
     saveAllPositions()
-    if !isActivatingDisplayAutomation { displayAutomationFallback = nil }
+    if !displayAutomation.isActivating { displayAutomation.fallback = nil }
     closeAllDockPanels()
     configManager.config.activeProfileID = profileID
     restoreDocks()
@@ -24,8 +24,8 @@ extension AppDelegate {
   }
 
   func configureProfileAutomation() {
-    guard !observesProfileAutomation else { return }
-    observesProfileAutomation = true
+    guard !displayAutomation.observesProfileAutomation else { return }
+    displayAutomation.observesProfileAutomation = true
     NSWorkspace.shared.notificationCenter.addObserver(
       self,
       selector: #selector(applicationDidActivateForProfileAutomation(_:)),
@@ -57,29 +57,19 @@ extension AppDelegate {
     let displayIDs = DockDisplayManager.connectedDisplays.map {
       $0.id.uuidString
     }
-    for displayID in displayIDs {
-      if let profileID = ProfileAutomationPlanner.matchingProfileID(
-        triggerKind: .display,
-        value: displayID,
-        profiles: configManager.config.profiles
-      ) {
-        if let fallback = displayAutomationFallback {
-          displayAutomationFallback = (fallback.profileID, profileID)
-        } else if profileID != configManager.config.activeProfileID {
-          displayAutomationFallback = (configManager.config.activeProfileID, profileID)
-        }
-        isActivatingDisplayAutomation = true
-        activateProfile(profileID)
-        isActivatingDisplayAutomation = false
-        return
-      }
+    guard
+      let decision = ProfileAutomationPlanner.displayAutomationTransition(
+        connectedDisplayIDs: displayIDs,
+        profiles: configManager.config.profiles,
+        activeProfileID: configManager.config.activeProfileID,
+        state: &displayAutomation
+      )
+    else { return }
+    if decision.isRuleMatch {
+      displayAutomation.isActivating = true
     }
-    if let fallback = displayAutomationFallback {
-      displayAutomationFallback = nil
-      if configManager.config.activeProfileID == fallback.triggeredProfileID {
-        activateProfile(fallback.profileID)
-      }
-    }
+    activateProfile(decision.profileID)
+    displayAutomation.isActivating = false
   }
 
   func chooseProfileAutomationApplication(for profileID: UUID) {
