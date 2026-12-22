@@ -349,30 +349,31 @@ struct WindowPreviewView: View {
   private func statusBadge(
     for window: DockApplicationWindow
   ) -> some View {
-    Label(
-      windowStatusLabel(window),
-      systemImage: windowStatusIcon(window)
-    )
-    .font(.system(size: 9, weight: .semibold))
-    .foregroundStyle(.white)
-    .padding(.horizontal, 6)
-    .padding(.vertical, 4)
-    .background(.black.opacity(0.72), in: Capsule())
-    .accessibilityHidden(true)
+    windowBadge {
+      Label(
+        windowStatusLabel(window),
+        systemImage: windowStatusIcon(window)
+      )
+    }
   }
 
   private var currentWindowBadge: some View {
-    Label("Current", systemImage: "checkmark")
-      .font(.system(size: 9, weight: .semibold))
-      .foregroundStyle(.white)
-      .padding(.horizontal, 6)
-      .padding(.vertical, 4)
-      .background(.black.opacity(0.72), in: Capsule())
-      .accessibilityHidden(true)
+    windowBadge {
+      Label("Current", systemImage: "checkmark")
+    }
   }
 
   private var fallbackFocusBadge: some View {
-    Text("App only")
+    windowBadge {
+      Text("App only")
+    }
+  }
+
+  /// Shared pill style for the status, current-window and app-only badges.
+  private func windowBadge<Content: View>(
+    @ViewBuilder content: () -> Content
+  ) -> some View {
+    content()
       .font(.system(size: 9, weight: .semibold))
       .foregroundStyle(.white)
       .padding(.horizontal, 6)
