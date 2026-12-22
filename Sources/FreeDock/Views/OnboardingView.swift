@@ -14,6 +14,7 @@ struct OnboardingView: View {
   @State private var progress = OnboardingProgress()
   @State private var accessibilityGranted = false
   @State private var screenRecordingGranted = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// The user grants access inside System Settings, where FreeDock cannot see a
   /// tap, so the rows have to ask macOS themselves instead of trusting the button.
@@ -35,7 +36,7 @@ struct OnboardingView: View {
       }
     }
     .frame(minWidth: 680, minHeight: 520)
-    .animation(.easeInOut(duration: 0.24), value: progress.step)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: progress.step)
     .task { await pollPermissionState() }
   }
 
@@ -185,10 +186,12 @@ struct OnboardingView: View {
   }
 
   private var stepTransition: AnyTransition {
-    .asymmetric(
-      insertion: .opacity.combined(with: .move(edge: .trailing)),
-      removal: .opacity.combined(with: .move(edge: .leading))
-    )
+    reduceMotion
+      ? .opacity
+      : .asymmetric(
+        insertion: .opacity.combined(with: .move(edge: .trailing)),
+        removal: .opacity.combined(with: .move(edge: .leading))
+      )
   }
 
   private var welcomeStep: some View {
