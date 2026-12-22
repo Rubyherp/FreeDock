@@ -34,15 +34,15 @@ enum DockItemPlanner {
     var items = existingItems
     var seenPaths = Set(
       existingItems.compactMap { item in
-        item.fileURL.map(pathIdentity(for:))
+        item.fileURL.map(DockPaths.identity(of:))
       }
     )
     if existingItems.contains(where: {
       $0.smartStackSource == .downloads
     }),
-      let resolvedDownloadsURL = resolvedDownloadsURL(downloadsURL)
+      let resolvedDownloadsURL = DockPaths.downloadsURL(downloadsURL)
     {
-      seenPaths.insert(pathIdentity(for: resolvedDownloadsURL))
+      seenPaths.insert(DockPaths.identity(of: resolvedDownloadsURL))
     }
     var addedCount = 0
     var skippedCount = 0
@@ -55,7 +55,7 @@ enum DockItemPlanner {
         continue
       }
 
-      let identity = pathIdentity(for: itemURL)
+      let identity = DockPaths.identity(of: itemURL)
       guard seenPaths.insert(identity).inserted else {
         skippedCount += 1
         continue
@@ -82,13 +82,13 @@ enum DockItemPlanner {
     }
     let duplicatesDownloadsFolder: Bool
     if source == .downloads,
-      let resolvedDownloadsURL = resolvedDownloadsURL(downloadsURL)
+      let resolvedDownloadsURL = DockPaths.downloadsURL(downloadsURL)
     {
-      let downloadsIdentity = pathIdentity(for: resolvedDownloadsURL)
+      let downloadsIdentity = DockPaths.identity(of: resolvedDownloadsURL)
       duplicatesDownloadsFolder = existingItems.contains { item in
         item.smartStackSource == nil
           && item.kind == .folder
-          && item.fileURL.map(pathIdentity(for:))
+          && item.fileURL.map(DockPaths.identity(of:))
             == downloadsIdentity
       }
     } else {
@@ -108,19 +108,5 @@ enum DockItemPlanner {
       addedCount: 1,
       skippedCount: 0
     )
-  }
-
-  private static func pathIdentity(for url: URL) -> String {
-    url.standardizedFileURL
-      .resolvingSymlinksInPath()
-      .path
-  }
-
-  private static func resolvedDownloadsURL(_ override: URL?) -> URL? {
-    override?.standardizedFileURL
-      ?? FileManager.default.urls(
-        for: .downloadsDirectory,
-        in: .userDomainMask
-      ).first?.standardizedFileURL
   }
 }

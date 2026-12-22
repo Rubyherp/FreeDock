@@ -143,7 +143,7 @@ enum DockItemTransferPlanner {
       of: sourceItem,
       in: targetDock.items,
       operation: operation,
-      downloadsURL: resolvedDownloadsURL(downloadsURL)
+      downloadsURL: DockPaths.downloadsURL(downloadsURL)
     ) {
       return rejectedPlan(
         sourceItems: sourceDock.items,
@@ -294,28 +294,14 @@ enum DockItemTransferPlanner {
     }
     if let source = item.smartStackSource {
       if source == .downloads, let downloadsURL {
-        return .file(pathIdentity(for: downloadsURL))
+        return .file(DockPaths.identity(of: downloadsURL))
       }
       return .smartStack(source)
     }
     if let url = item.fileURL {
-      return .file(pathIdentity(for: url))
+      return .file(DockPaths.identity(of: url))
     }
     return nil
-  }
-
-  private static func pathIdentity(for url: URL) -> String {
-    url.standardizedFileURL
-      .resolvingSymlinksInPath()
-      .path
-  }
-
-  private static func resolvedDownloadsURL(_ override: URL?) -> URL? {
-    override?.standardizedFileURL
-      ?? FileManager.default.urls(
-        for: .downloadsDirectory,
-        in: .userDomainMask
-      ).first?.standardizedFileURL
   }
 
   private static func copyWithFreshIdentity(

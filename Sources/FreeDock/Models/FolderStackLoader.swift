@@ -59,7 +59,7 @@ enum FolderStackLoader {
       )
 
     case .downloads:
-      guard let downloadsURL = resolvedDownloadsURL(downloadsURL) else {
+      guard let downloadsURL = DockPaths.downloadsURL(downloadsURL) else {
         throw FolderStackLoaderError.downloadsUnavailable
       }
       return try load(
@@ -272,13 +272,5 @@ enum FolderStackLoader {
   private static func isHidden(_ url: URL) -> Bool {
     let values = try? url.resourceValues(forKeys: [.isHiddenKey])
     return values?.isHidden == true || url.lastPathComponent.hasPrefix(".")
-  }
-
-  private static func resolvedDownloadsURL(_ override: URL?) -> URL? {
-    override?.standardizedFileURL
-      ?? FileManager.default.urls(
-        for: .downloadsDirectory,
-        in: .userDomainMask
-      ).first?.standardizedFileURL
   }
 }

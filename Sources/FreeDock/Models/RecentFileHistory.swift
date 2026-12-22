@@ -125,10 +125,7 @@ enum RecentFileHistoryPlanner {
   }
 
   static func pathIdentity(for path: String) -> String {
-    URL(fileURLWithPath: path)
-      .standardizedFileURL
-      .resolvingSymlinksInPath()
-      .path
+    DockPaths.identity(of: URL(fileURLWithPath: path))
   }
 
   private static func clampedLimit(_ limit: Int) -> Int {
