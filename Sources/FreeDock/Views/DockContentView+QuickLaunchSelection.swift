@@ -2,28 +2,56 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension DockContentView {
-  func quickLaunchResultPosition(
-    for itemID: DockItem.ID
-  ) -> Int? {
-    quickLaunchResultsInDockOrder.firstIndex {
-      $0.id == itemID
-    }.map { $0 + 1 }
+  /// Everything the Quick Launch chrome needs from one search pass. Built once
+  /// per body pass in `quickLaunchDockLayout`, so the count, the selection label
+  /// and the accessibility value cannot each re-run the fold+sort.
+  struct QuickLaunchPass {
+    let results: [QuickLaunchSearchResult]
+    let selectedResult: QuickLaunchSearchResult?
+    let selectionLabel: String
+    let positionText: String?
+    let accessibilityValue: String
+    let isEmpty: Bool
   }
 
-  var quickLaunchAccessibilityValue: String {
+  func quickLaunchPass() -> QuickLaunchPass {
+    let results = quickLaunchResults
+    let selectedResult = quickLaunchSelection.selectedResult(
+      in: results
+    )
+    let position = selectedResult.flatMap { selected in
+      results.sorted { $0.dockIndex < $1.dockIndex }
+        .firstIndex { $0.id == selected.id }
+        .map { $0 + 1 }
+    }
+    let selectionLabel: String
+    if let selectedResult {
+      selectionLabel = selectedResult.displayLabel
+    } else {
+      selectionLabel =
+        quickLaunchQuery.isEmpty
+        ? "No launchable items"
+        : "No matching items"
+    }
     let queryDescription =
       quickLaunchQuery.isEmpty
       ? "All dock items"
       : "Query \(quickLaunchQuery)"
-    guard
-      let selectedResult = quickLaunchSelection.selectedResult(
-        in: quickLaunchResults
-      ), let position = quickLaunchResultPosition(for: selectedResult.id)
-    else {
-      return "\(queryDescription). No matches."
+    let accessibilityValue: String
+    if let selectedResult, let position {
+      accessibilityValue =
+        "\(queryDescription). \(selectedResult.displayLabel), selected, \(position) of \(results.count)."
+    } else {
+      accessibilityValue = "\(queryDescription). No matches."
     }
-    return
-      "\(queryDescription). \(selectedResult.displayLabel), selected, \(position) of \(quickLaunchResults.count)."
+    return QuickLaunchPass(
+      results: results,
+      selectedResult: selectedResult,
+      selectionLabel: selectionLabel,
+      positionText: position.map { "\($0)/\(results.count)" },
+      accessibilityValue: accessibilityValue,
+      isEmpty: results.isEmpty
+    )
   }
 
   func resetQuickLaunch() {

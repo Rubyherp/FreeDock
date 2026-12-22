@@ -14,6 +14,8 @@ struct OnboardingView: View {
   @State private var progress = OnboardingProgress()
   @State private var accessibilityGranted = false
   @State private var screenRecordingGranted = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
   /// The user grants access inside System Settings, where FreeDock cannot see a
   /// tap, so the rows have to ask macOS themselves instead of trusting the button.
@@ -35,7 +37,7 @@ struct OnboardingView: View {
       }
     }
     .frame(minWidth: 680, minHeight: 520)
-    .animation(.easeInOut(duration: 0.24), value: progress.step)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: progress.step)
     .task { await pollPermissionState() }
   }
 
@@ -164,7 +166,8 @@ struct OnboardingView: View {
       .background(.ultraThinMaterial, in: Capsule())
       .overlay {
         Capsule()
-          .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.6)
+          .strokeBorder(
+            Color.white.opacity(colorSchemeContrast == .increased ? 0.32 : 0.12), lineWidth: 0.6)
       }
     }
     .padding(.horizontal, 28)
@@ -185,10 +188,12 @@ struct OnboardingView: View {
   }
 
   private var stepTransition: AnyTransition {
-    .asymmetric(
-      insertion: .opacity.combined(with: .move(edge: .trailing)),
-      removal: .opacity.combined(with: .move(edge: .leading))
-    )
+    reduceMotion
+      ? .opacity
+      : .asymmetric(
+        insertion: .opacity.combined(with: .move(edge: .trailing)),
+        removal: .opacity.combined(with: .move(edge: .leading))
+      )
   }
 
   private var welcomeStep: some View {
@@ -401,7 +406,8 @@ struct OnboardingView: View {
     )
     .overlay {
       RoundedRectangle(cornerRadius: 15, style: .continuous)
-        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
+        .strokeBorder(
+          Color.white.opacity(colorSchemeContrast == .increased ? 0.32 : 0.12), lineWidth: 0.7)
     }
     .accessibilityElement(children: .contain)
   }
@@ -464,7 +470,8 @@ struct OnboardingView: View {
     )
     .overlay {
       RoundedRectangle(cornerRadius: 16, style: .continuous)
-        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
+        .strokeBorder(
+          Color.white.opacity(colorSchemeContrast == .increased ? 0.32 : 0.12), lineWidth: 0.7)
     }
     .shadow(color: .black.opacity(0.07), radius: 10, y: 5)
   }
@@ -514,7 +521,8 @@ struct OnboardingView: View {
     )
     .overlay {
       RoundedRectangle(cornerRadius: 15, style: .continuous)
-        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
+        .strokeBorder(
+          Color.white.opacity(colorSchemeContrast == .increased ? 0.32 : 0.12), lineWidth: 0.7)
     }
   }
 
@@ -531,7 +539,7 @@ struct OnboardingView: View {
       Spacer()
 
       if progress.isLastStep {
-        Button("Open Preferences") { onFinish(true) }
+        Button("Open Settings") { onFinish(true) }
           .buttonStyle(.bordered)
         Button("Start Using FreeDock") { onFinish(false) }
           .buttonStyle(.borderedProminent)

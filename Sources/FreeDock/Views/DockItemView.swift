@@ -78,7 +78,7 @@ struct DockItemView: View {
   let quickLaunchResultCount: Int
 
   private var resolvedPresentation: DockItemPresentation {
-    presentation ?? DockItemPresentation.resolve(item)
+    presentation ?? .placeholder(for: item)
   }
 
   private var magnificationAnchor: UnitPoint {
