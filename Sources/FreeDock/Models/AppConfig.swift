@@ -83,6 +83,8 @@ struct AppConfig: Codable, Sendable {
     case formatVersion
     case profiles
     case activeProfileID
+    /// Pre-format-11 migration key: read only when `profiles` is absent, and
+    /// never written back — `encode(to:)` omits it.
     case docks
     case recentFiles
     case globalShortcuts
