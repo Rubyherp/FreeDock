@@ -322,16 +322,7 @@ final class DockPreferencesStore: ObservableObject {
   ) {
     var candidate = globalShortcuts
     candidate.set(shortcut, for: action)
-    if let error = candidate.validationError() {
-      shortcutError = error
-      return
-    }
-    if let error = actions.onGlobalShortcutsChange(candidate) {
-      shortcutError = error
-      return
-    }
-    globalShortcuts = candidate
-    shortcutError = nil
+    commitShortcutCandidate(candidate)
   }
 
   func updateProfileShortcut(
@@ -340,6 +331,19 @@ final class DockPreferencesStore: ObservableObject {
   ) {
     var candidate = globalShortcuts
     candidate.setProfileShortcut(shortcut, for: profileID)
+    commitShortcutCandidate(candidate)
+  }
+
+  func resetGlobalShortcuts() {
+    var defaults = GlobalShortcutSettings()
+    defaults.reconcileProfiles(profiles)
+    commitShortcutCandidate(defaults)
+  }
+
+  /// Validate a candidate shortcut set, ask the owner to register it, and only
+  /// then publish it; a refusal leaves the current shortcuts and the reason in
+  /// `shortcutError`.
+  private func commitShortcutCandidate(_ candidate: GlobalShortcutSettings) {
     if let error = candidate.validationError() {
       shortcutError = error
       return
@@ -349,17 +353,6 @@ final class DockPreferencesStore: ObservableObject {
       return
     }
     globalShortcuts = candidate
-    shortcutError = nil
-  }
-
-  func resetGlobalShortcuts() {
-    var defaults = GlobalShortcutSettings()
-    defaults.reconcileProfiles(profiles)
-    if let error = actions.onGlobalShortcutsChange(defaults) {
-      shortcutError = error
-      return
-    }
-    globalShortcuts = defaults
     shortcutError = nil
   }
 
