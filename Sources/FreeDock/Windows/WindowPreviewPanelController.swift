@@ -133,18 +133,6 @@ final class WindowPreviewPanelController {
   private weak var sourceDock: DockPanel?
   private var windows: [DockApplicationWindow] = []
   private let thumbnailModel = WindowPreviewThumbnailModel()
-  private var thumbnails: [DockApplicationWindow.ID: NSImage] {
-    get { thumbnailModel.images }
-    set { thumbnailModel.images = newValue }
-  }
-  private var thumbnailLoadingIDs: Set<DockApplicationWindow.ID> {
-    get { thumbnailModel.loading }
-    set { thumbnailModel.loading = newValue }
-  }
-  private var thumbnailUnavailableIDs: Set<DockApplicationWindow.ID> {
-    get { thumbnailModel.unavailable }
-    set { thumbnailModel.unavailable = newValue }
-  }
   private var openWorkItem: DispatchWorkItem?
   private var closeWorkItem: DispatchWorkItem?
   private var refreshTask: Task<Void, Never>?
@@ -223,9 +211,9 @@ final class WindowPreviewPanelController {
       thumbnailTask?.cancel()
       thumbnailTask = nil
       applicationWindows.clearThumbnailCache()
-      thumbnails = [:]
-      thumbnailLoadingIDs = []
-      thumbnailUnavailableIDs = []
+      thumbnailModel.images = [:]
+      thumbnailModel.loading = []
+      thumbnailModel.unavailable = []
       if panel.isVisible,
         let target,
         let sessionID = hoverState.session?.id
@@ -414,9 +402,9 @@ final class WindowPreviewPanelController {
     target = nil
     sourceDock = nil
     windows = []
-    thumbnails = [:]
-    thumbnailLoadingIDs = []
-    thumbnailUnavailableIDs = []
+    thumbnailModel.images = [:]
+    thumbnailModel.loading = []
+    thumbnailModel.unavailable = []
     isExplicitPresentation = false
     keyboardSelection = WindowPreviewKeyboardSelection()
     if resetNativeController {
@@ -670,9 +658,9 @@ final class WindowPreviewPanelController {
     thumbnailTask?.cancel()
     guard let target else { return }
     guard applicationWindows.isScreenCaptureTrusted else {
-      thumbnails = [:]
-      thumbnailLoadingIDs = []
-      thumbnailUnavailableIDs = []
+      thumbnailModel.images = [:]
+      thumbnailModel.loading = []
+      thumbnailModel.unavailable = []
       if panel.isVisible {
         configurePanelContent(
           target: target,
@@ -683,18 +671,18 @@ final class WindowPreviewPanelController {
     }
 
     let requestedWindows = windows
-    thumbnailLoadingIDs = Set(
+    thumbnailModel.loading = Set(
       requestedWindows
         .filter {
           $0.captureWindowID != nil
-            && thumbnails[$0.id] == nil
+            && thumbnailModel.images[$0.id] == nil
         }
         .map(\.id)
     )
-    thumbnailUnavailableIDs.subtract(
-      thumbnailLoadingIDs
+    thumbnailModel.unavailable.subtract(
+      thumbnailModel.loading
     )
-    thumbnailUnavailableIDs.formUnion(
+    thumbnailModel.unavailable.formUnion(
       requestedWindows
         .filter { $0.captureWindowID == nil }
         .map(\.id)
@@ -730,12 +718,12 @@ final class WindowPreviewPanelController {
               group.cancelAll()
               return
             }
-            self.thumbnailLoadingIDs.remove(result.id)
+            self.thumbnailModel.loading.remove(result.id)
             if let image = result.image {
-              self.thumbnails[result.id] = image
-              self.thumbnailUnavailableIDs.remove(result.id)
+              self.thumbnailModel.images[result.id] = image
+              self.thumbnailModel.unavailable.remove(result.id)
             } else {
-              self.thumbnailUnavailableIDs.insert(result.id)
+              self.thumbnailModel.unavailable.insert(result.id)
             }
           }
         }
@@ -985,15 +973,15 @@ final class WindowPreviewPanelController {
           }
         )
         let currentIDs = Set(query.windows.map(\.id))
-        self.thumbnails = self.thumbnails.filter {
+        self.thumbnailModel.images = self.thumbnailModel.images.filter {
           currentIDs.contains($0.key)
             && previousCaptureIDs[$0.key]
               == newCaptureIDs[$0.key]
         }
-        self.thumbnailLoadingIDs.formIntersection(
+        self.thumbnailModel.loading.formIntersection(
           currentIDs
         )
-        self.thumbnailUnavailableIDs
+        self.thumbnailModel.unavailable
           .formIntersection(currentIDs)
         self.configurePanelContent(
           target: target,
