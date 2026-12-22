@@ -219,13 +219,16 @@ final class DockPreferencesStore: ObservableObject {
     )
   }
 
+  var activeProfile: DockProfile? {
+    profiles.first(where: { $0.id == activeProfileID })
+  }
+
   var activeProfileName: String {
-    profiles.first(where: { $0.id == activeProfileID })?.name ?? "Default"
+    activeProfile?.name ?? "Default"
   }
 
   var activeProfileAutomationRules: [ProfileAutomationRule] {
-    profiles.first(where: { $0.id == activeProfileID })?
-      .automationRules ?? []
+    activeProfile?.automationRules ?? []
   }
 
   var canDeleteActiveProfile: Bool {
@@ -260,7 +263,7 @@ final class DockPreferencesStore: ObservableObject {
     if let themes {
       self.themes = themes
     }
-    let activeDocks = profiles.first(where: { $0.id == activeProfileID })?.docks ?? []
+    let activeDocks = activeProfile?.docks ?? []
     docks = activeDocks
 
     if profileChanged || !activeDocks.contains(where: { $0.id == selectedDockID }) {
