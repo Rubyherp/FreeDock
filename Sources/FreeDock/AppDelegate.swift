@@ -37,6 +37,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   var observesProfileAutomation = false
   var displayAutomationFallback: (profileID: UUID, triggeredProfileID: UUID)?
   var isActivatingDisplayAutomation = false
+  /// Display ids seen at the last topology change. `applicationDidChangeScreenParameters`
+  /// also fires for resolution, scaling and arrangement changes; only a real
+  /// connect/disconnect may fire the display automation rules.
+  var lastConnectedDisplayIDs: Set<String> = []
   var runtimeDisplayStates: [UUID: RuntimeDisplayState] = [:]
   var folderStackController: FolderStackPanelController?
   let windowPreviewController =
@@ -127,7 +131,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     rebuildMenu()
     DispatchQueue.main.async { [weak self] in
-      self?.evaluateConnectedDisplayAutomation()
+      guard let self else { return }
+      self.lastConnectedDisplayIDs = Set(
+        DockDisplayManager.connectedDisplays.map { $0.id.uuidString })
+      self.evaluateConnectedDisplayAutomation()
     }
     NSApp.activate(ignoringOtherApps: true)
     if shouldPresentOnboarding {
@@ -166,8 +173,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     screenParametersWorkItem?.cancel()
     let work = DispatchWorkItem { [weak self] in
-      self?.reconcileDisplayTopology()
-      self?.evaluateConnectedDisplayAutomation()
+      guard let self else { return }
+      self.reconcileDisplayTopology()
+      let connected = Set(
+        DockDisplayManager.connectedDisplays.map { $0.id.uuidString })
+      guard connected != self.lastConnectedDisplayIDs else { return }
+      self.lastConnectedDisplayIDs = connected
+      self.evaluateConnectedDisplayAutomation()
     }
     screenParametersWorkItem = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
