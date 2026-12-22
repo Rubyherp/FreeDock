@@ -45,10 +45,12 @@ struct GlobalShortcutTests {
     let decoded = try JSONDecoder().decode(AppConfig.self, from: data)
     #expect(decoded.globalShortcuts.showHideDocks == .defaultShowHide)
     #expect(decoded.globalShortcuts.quickLaunch == .defaultQuickLaunch)
+    let defaultProfileShortcut = try #require(
+      GlobalShortcutSettings.defaultProfileShortcuts.first)
     #expect(
       decoded.globalShortcuts.shortcut(
         forProfile: decoded.activeProfileID
-      ) == GlobalShortcutSettings.defaultProfileShortcuts[0])
+      ) == defaultProfileShortcut)
   }
 
   @Test("Duplicate and modifierless shortcuts are rejected")
@@ -102,18 +104,45 @@ struct GlobalShortcutTests {
   }
 
   @Test("New profiles receive the next unused default shortcut")
-  func newProfileDefault() {
+  func newProfileDefault() throws {
     let first = DockProfile(name: "First")
     let second = DockProfile(name: "Second")
     var settings = GlobalShortcutSettings()
     settings.reconcileProfiles([first])
     settings.reconcileProfiles([first, second])
 
+    let firstDefault = try #require(
+      GlobalShortcutSettings.defaultProfileShortcuts.first)
     #expect(
       settings.shortcut(forProfile: first.id)
-        == GlobalShortcutSettings.defaultProfileShortcuts[0])
+        == firstDefault)
     #expect(
       settings.shortcut(forProfile: second.id)
         == GlobalShortcutSettings.defaultProfileShortcuts[1])
+  }
+
+  @Test("Re-applying a captured profile shortcut restores the original assignment")
+  func capturedProfileShortcutRestoresAssignment() {
+    var settings = GlobalShortcutSettings()
+    let profileID = UUID()
+    let saved = GlobalShortcut(
+      keyCode: UInt32(kVK_ANSI_O),
+      modifiers: UInt32(cmdKey) | UInt32(shiftKey)
+    )
+    settings.setProfileShortcut(saved, for: profileID)
+    // Removing and re-adding the profile lets reconcile assign another default.
+    settings.reconcileProfiles([])
+    settings.reconcileProfiles([DockProfile(id: profileID, name: "Work")])
+
+    let reassigned = settings.shortcut(forProfile: profileID)
+    #expect(reassigned != saved)
+    #expect(
+      reassigned
+        == GlobalShortcutSettings.defaultProfileShortcuts.first)
+
+    var restored = settings
+    restored.setProfileShortcut(saved, for: profileID)
+
+    #expect(restored.shortcut(forProfile: profileID) == saved)
   }
 }

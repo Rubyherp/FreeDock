@@ -27,10 +27,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   var pendingAutoHideUpdates: [UUID: (enabled: Bool, orientation: Orientation)] = [:]
   var screenParametersWorkItem: DispatchWorkItem?
   var registeredShortcutSettings: GlobalShortcutSettings?
+  /// The settings the last registration attempt ran for. Kept separately from
+  /// `registeredShortcutSettings` (which stays nil when any chord was refused):
+  /// a failed attempt must be retried only when the settings change or after
+  /// shortcut recording ends — never on an unrelated menu rebuild, because
+  /// `rebuildMenu()` runs configureGlobalShortcutsIfNeeded() every time.
+  var attemptedShortcutSettings: GlobalShortcutSettings?
   var shortcutRegistrationWarnings: [String: String] = [:]
   var observesProfileAutomation = false
   var displayAutomationFallback: (profileID: UUID, triggeredProfileID: UUID)?
   var isActivatingDisplayAutomation = false
+  /// Display ids seen at the last topology change. `applicationDidChangeScreenParameters`
+  /// also fires for resolution, scaling and arrangement changes; only a real
+  /// connect/disconnect may fire the display automation rules.
+  var lastConnectedDisplayIDs: Set<String> = []
   var runtimeDisplayStates: [UUID: RuntimeDisplayState] = [:]
   var folderStackController: FolderStackPanelController?
   let windowPreviewController =
@@ -121,7 +131,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     rebuildMenu()
     DispatchQueue.main.async { [weak self] in
-      self?.evaluateConnectedDisplayAutomation()
+      guard let self else { return }
+      self.lastConnectedDisplayIDs = Set(
+        DockDisplayManager.connectedDisplays.map { $0.id.uuidString })
+      self.evaluateConnectedDisplayAutomation()
     }
     NSApp.activate(ignoringOtherApps: true)
     if shouldPresentOnboarding {
@@ -160,8 +173,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     screenParametersWorkItem?.cancel()
     let work = DispatchWorkItem { [weak self] in
-      self?.reconcileDisplayTopology()
-      self?.evaluateConnectedDisplayAutomation()
+      guard let self else { return }
+      self.reconcileDisplayTopology()
+      let connected = Set(
+        DockDisplayManager.connectedDisplays.map { $0.id.uuidString })
+      guard connected != self.lastConnectedDisplayIDs else { return }
+      self.lastConnectedDisplayIDs = connected
+      self.evaluateConnectedDisplayAutomation()
     }
     screenParametersWorkItem = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
@@ -570,13 +588,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @discardableResult
   func configureGlobalShortcutsIfNeeded() -> Bool {
     let settings = configManager.config.globalShortcuts
-    // A registration that failed after the settings were stored must not count
-    // as configured, or the next attempt short-circuits and the warning never
-    // appears.
-    if registeredShortcutSettings == settings, !shortcutManager.hasRegistrationFailures {
-      return true
+    if attemptedShortcutSettings == settings {
+      return registeredShortcutSettings == settings
     }
-
+    attemptedShortcutSettings = settings
     shortcutManager.reset()
     registeredShortcutSettings = nil
     shortcutRegistrationWarnings = [:]
@@ -639,7 +654,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   @objc private func shortcutsResumedAfterRecording() {
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
-      self.registeredShortcutSettings = nil
+      self.attemptedShortcutSettings = nil
       _ = self.configureGlobalShortcutsIfNeeded()
       self.refreshPreferencesSnapshot()
     }

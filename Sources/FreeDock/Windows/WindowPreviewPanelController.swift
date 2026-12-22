@@ -153,8 +153,10 @@ final class WindowPreviewPanelController {
   private var thumbnailTask: Task<Void, Never>?
   private var hostingView: WindowPreviewHostingView<WindowPreviewView>?
   private var autoHideToken: UUID?
-  private var localEventMonitor: Any?
-  private var globalEventMonitor: Any?
+  // `nonisolated(unsafe)` only so `deinit` can uninstall the monitors this
+  // object owns; every other access stays on the main actor.
+  nonisolated(unsafe) private var localEventMonitor: Any?
+  nonisolated(unsafe) private var globalEventMonitor: Any?
   private var isExplicitPresentation = false
   private var keyboardSelection =
     WindowPreviewKeyboardSelection()
@@ -1081,6 +1083,11 @@ final class WindowPreviewPanelController {
       NSEvent.removeMonitor(globalEventMonitor)
       self.globalEventMonitor = nil
     }
+  }
+
+  deinit {
+    if let localEventMonitor { NSEvent.removeMonitor(localEventMonitor) }
+    if let globalEventMonitor { NSEvent.removeMonitor(globalEventMonitor) }
   }
 }
 

@@ -259,27 +259,23 @@ final class DockApplicationWindowController {
         return .activationRejected
       }
 
-      if let capture = captureWindowsByItemID[windowID] {
-        let descriptor = DockApplicationInstanceDescriptor(
-          id: instanceID,
-          processIdentifier:
-            record.identity.processIdentifier,
-          applicationName:
-            record.application.localizedName
-            ?? "Application",
-          isHidden: record.application.isHidden,
-          isActive: record.application.isActive
-        )
-        let exactFocus =
-          await nativeStore.focusCaptureWindow(
-            application: descriptor,
-            captureWindow: capture
-          )
-        if exactFocus == .accepted {
-          return .accepted
-        }
+      guard let capture = captureWindowsByItemID[windowID] else {
+        return .staleWindow
       }
-      return .accepted
+      let descriptor = DockApplicationInstanceDescriptor(
+        id: instanceID,
+        processIdentifier: record.identity.processIdentifier,
+        applicationName: record.application.localizedName ?? "Application",
+        isHidden: record.application.isHidden,
+        isActive: record.application.isActive
+      )
+      // The app was activated, but the caller asked for this window: reporting
+      // `.accepted` when the exact focus failed hid cross-Space misses.
+      let exactFocus = await nativeStore.focusCaptureWindow(
+        application: descriptor,
+        captureWindow: capture
+      )
+      return exactFocus.focusResult
     }
 
     if record.application.isHidden,
