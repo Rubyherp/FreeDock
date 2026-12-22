@@ -30,19 +30,8 @@ extension DockContentView {
     guard !relevant.isEmpty else { return false }
 
     let operationID = beginExternalFileDropOperation()
-    loadFileDropProviders(relevant) { result in
-      guard
-        externalFileDropClaimState.activeOperationID
-          == operationID
-      else {
-        return
-      }
-      if result.failedInputIndices.isEmpty {
-        addDroppedItems(result.urls)
-      } else {
-        NSSound.beep()
-      }
-      finishExternalFileDropOperation(operationID)
+    loadDroppedURLs(relevant, operationID: operationID) { urls in
+      addDroppedItems(urls)
     }
     return true
   }
@@ -80,7 +69,25 @@ extension DockContentView {
       return true
     }
 
-    loadFileDropProviders(relevant) { result in
+    loadDroppedURLs(relevant, operationID: operationID) { urls in
+      performApplicationFileDrop(
+        urls,
+        onto: item
+      )
+    }
+    return true
+  }
+
+  /// Loads the providers for a claimed drop operation and runs `onSuccess`
+  /// with the resolved URLs when every provider loaded. A stale operation is
+  /// ignored; a partially failed load beeps, and either way the claimed
+  /// operation is finished afterwards.
+  func loadDroppedURLs(
+    _ providers: [NSItemProvider],
+    operationID: UUID,
+    onSuccess: @escaping @MainActor ([URL]) -> Void
+  ) {
+    loadFileDropProviders(providers) { result in
       guard
         externalFileDropClaimState.activeOperationID
           == operationID
@@ -88,16 +95,12 @@ extension DockContentView {
         return
       }
       if result.failedInputIndices.isEmpty {
-        performApplicationFileDrop(
-          result.urls,
-          onto: item
-        )
+        onSuccess(result.urls)
       } else {
         NSSound.beep()
       }
       finishExternalFileDropOperation(operationID)
     }
-    return true
   }
 
   func performApplicationFileDrop(
