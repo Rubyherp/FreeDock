@@ -181,31 +181,10 @@ extension AppDelegate {
       in: .whitespacesAndNewlines
     )
     let base = trimmed.isEmpty ? "Imported Profile" : trimmed
-    let existing = Set(
-      configManager.config.profiles.map {
-        $0.name.folding(
-          options: [.caseInsensitive, .diacriticInsensitive],
-          locale: .current
-        )
-      })
-    if !existing.contains(
-      base.folding(
-        options: [.caseInsensitive, .diacriticInsensitive],
-        locale: .current
-      ))
-    {
-      return base
-    }
-    var number = 2
-    while existing.contains(
-      "\(base) \(number)".folding(
-        options: [.caseInsensitive, .diacriticInsensitive],
-        locale: .current
-      ))
-    {
-      number += 1
-    }
-    return "\(base) \(number)"
+    return NameUniqueness.unique(
+      base,
+      taken: configManager.config.profiles.map(\.name)
+    )
   }
 
   func runJSONExport(

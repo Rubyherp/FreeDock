@@ -156,16 +156,11 @@ extension AppDelegate {
   }
 
   func suggestedProfileName() -> String {
-    let base = "Profile"
-    var number = configManager.config.profiles.count + 1
-    var candidate = "\(base) \(number)"
-    let existing = Set(configManager.config.profiles.map { $0.name.lowercased() })
-
-    while existing.contains(candidate.lowercased()) {
-      number += 1
-      candidate = "\(base) \(number)"
-    }
-    return candidate
+    NameUniqueness.unique(
+      "Profile",
+      taken: configManager.config.profiles.map(\.name),
+      numberedFrom: configManager.config.profiles.count + 1
+    )
   }
 
 }

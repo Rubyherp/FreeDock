@@ -723,28 +723,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func suggestedDockName() -> String {
-    let existing = Set(configManager.config.docks.map { $0.name.lowercased() })
-    var number = 1
-    var candidate = "Dock \(number)"
-
-    while existing.contains(candidate.lowercased()) {
-      number += 1
-      candidate = "Dock \(number)"
-    }
-    return candidate
+    NameUniqueness.unique(
+      "Dock",
+      taken: configManager.config.docks.map(\.name),
+      numberedFrom: 1
+    )
   }
 
   func suggestedDuplicateName(for sourceName: String) -> String {
-    let existing = Set(configManager.config.docks.map { $0.name.lowercased() })
-    let base = "\(sourceName) Copy"
-    var candidate = base
-    var number = 2
-
-    while existing.contains(candidate.lowercased()) {
-      candidate = "\(base) \(number)"
-      number += 1
-    }
-    return candidate
+    NameUniqueness.unique(
+      "\(sourceName) Copy",
+      taken: configManager.config.docks.map(\.name)
+    )
   }
 
   func createInitialSeededDock() {
