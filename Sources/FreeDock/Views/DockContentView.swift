@@ -27,7 +27,9 @@ struct DockContentView: View {
   }
 
   @State var isTargeted = false
-  @State var dropPulse = false
+  /// True while a drag hovers the dock. A steady target is easier to aim at
+  /// than an indefinitely pulsing shelf.
+  @State var isDropTargeted = false
   @State var displayedItems: [DockItem]?
   @State var hoveredItem: UUID?
   @State var pointerLocation: CGPoint?
@@ -246,7 +248,7 @@ struct DockContentView: View {
       }
       .onChange(of: state.iconSize) { _ in hoveredItem = nil }
       .onChange(of: isTargeted) { targeted in
-        updateDropPulse(targeted)
+        isDropTargeted = targeted
         updateExternalFileDropTargeting(targeted)
       }
       .onAppear {
@@ -1047,15 +1049,15 @@ struct DockContentView: View {
     RoundedRectangle(cornerRadius: surfaceCornerRadius)
       .stroke(
         showsDockWideFileDropHighlight
-          ? Color.accentColor.opacity(dropPulse ? 1.0 : 0.55)
+          ? Color.accentColor.opacity(isDropTargeted ? 1.0 : 0.55)
           : Color.clear,
         lineWidth: 2
       )
       .shadow(
         color: showsDockWideFileDropHighlight
-          ? Color.accentColor.opacity(dropPulse ? 0.35 : 0.12)
+          ? Color.accentColor.opacity(isDropTargeted ? 0.35 : 0.12)
           : Color.clear,
-        radius: dropPulse ? 7 : 2
+        radius: isDropTargeted ? 7 : 2
       )
       .allowsHitTesting(false)
   }
@@ -1069,11 +1071,6 @@ struct DockContentView: View {
       return applicationFileDropPresentation == .pin
     }
     return isTargeted || panelFileDropTargeted
-  }
-
-  func updateDropPulse(_ targeted: Bool) {
-    // A steady target is easier to aim at than an indefinitely pulsing shelf.
-    dropPulse = targeted
   }
 
   func removeItem(_ item: DockItem) {

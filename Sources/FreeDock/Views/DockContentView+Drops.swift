@@ -472,7 +472,7 @@ extension DockContentView {
   func finishExternalFileDragSession() {
     isTargeted = false
     trailingTargeted = false
-    dropPulse = false
+    isDropTargeted = false
     // The per-item binding setter is the only other writer, and SwiftUI withholds
     // `dropExited` when it rebuilds the target mid-drag: without this a cancelled
     // drag leaves the last icon painted as the drop target.
