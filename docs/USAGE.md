@@ -28,10 +28,10 @@ The app targets macOS 12 or later on Apple Silicon and Intel. CI builds and test
 | `make test` | Full Swift Testing suite |
 | `make test-reliability` | The 4 high-risk interaction tests: hide/reveal, resize anchoring, reorder + Trash, display reconnect |
 | `make lint` / `make format` | Check / apply the `swift format` rules (2 spaces, 100 columns) |
-| `make ci` | `lint` + `test` — the same pair the `main` ruleset requires |
+| `make ci` | `lint` + `whitespace` + `test` — the same three gates the `main` ruleset requires |
 | `make clean` | Remove build output |
 
-CI also checks whitespace against the merge base; `make ci` runs only lint and tests.
+`make whitespace` checks the diff against `origin/main`'s merge base, as CI does.
 
 Use the Swift Testing summary for test results; an XCTest “Executed 0 tests” line is expected. Test counts change as the suite grows.
 

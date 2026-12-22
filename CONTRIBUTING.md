@@ -15,7 +15,7 @@ make run
 
 ```bash
 make lint   # swift format lint --recursive --strict Sources Tests
-make ci     # lint + swift test
+make ci     # lint + whitespace + test
 ```
 
 ## What CI checks

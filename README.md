@@ -127,7 +127,7 @@ FreeDock is actively developed in SwiftUI and AppKit, with no third-party depend
 - [Read the user guide](docs/USAGE.md) · [Roadmap](docs/ROADMAP.md) · [Performance notes](docs/PERFORMANCE.md)
 - [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Report a security issue privately](SECURITY.md)
 
-Before opening a code PR, run `make ci` (Swift formatting checks and tests). See [Contributing](CONTRIBUTING.md) for the full CI requirements.
+Before opening a code PR, run `make ci` (Swift formatting, whitespace checks and tests). See [Contributing](CONTRIBUTING.md) for the full CI requirements.
 
 ## Support FreeDock
 
