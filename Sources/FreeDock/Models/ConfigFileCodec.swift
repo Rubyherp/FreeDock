@@ -6,6 +6,7 @@ enum ConfigFileCodecError: LocalizedError, Equatable {
   case unsupportedVersion(Int)
   case duplicateProfile
   case duplicateDock
+  case duplicateItem
   case duplicateTheme
 
   var errorDescription: String? {
@@ -21,6 +22,8 @@ enum ConfigFileCodecError: LocalizedError, Equatable {
       return "The configuration contains duplicate profile identifiers."
     case .duplicateDock:
       return "The configuration contains duplicate dock identifiers."
+    case .duplicateItem:
+      return "The configuration contains duplicate dock item identifiers."
     case .duplicateTheme:
       return "The configuration contains duplicate appearance theme identifiers."
     }
@@ -65,6 +68,10 @@ enum ConfigFileCodec {
     let dockIDs = config.profiles.flatMap { $0.docks.map(\.id) }
     guard Set(dockIDs).count == dockIDs.count else {
       throw ConfigFileCodecError.duplicateDock
+    }
+    let itemIDs = config.profiles.flatMap { $0.docks.flatMap { $0.items.map(\.id) } }
+    guard Set(itemIDs).count == itemIDs.count else {
+      throw ConfigFileCodecError.duplicateItem
     }
     let themeIDs = config.themes.map(\.id)
     guard Set(themeIDs).count == themeIDs.count else {

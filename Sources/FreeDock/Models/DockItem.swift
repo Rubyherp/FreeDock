@@ -302,14 +302,9 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
   }
 
   func duplicated() -> DockItem {
-    DockItem(
-      kind: kind,
-      path: path,
-      label: label,
-      folderOptions: folderOptions,
-      smartStackSource: smartStackSource,
-      customIconData: customIconData
-    )
+    var copy = self
+    copy.id = UUID()
+    return copy
   }
 
   var fileURL: URL? {

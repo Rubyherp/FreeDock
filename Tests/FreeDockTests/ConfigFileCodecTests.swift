@@ -5,39 +5,60 @@ import Testing
 
 @Suite("Configuration file codec")
 struct ConfigFileCodecTests {
-  @Test("Portable configuration preserves profiles, docks, and history")
-  func roundTrip() throws {
+  @Test("Portable configuration keeps profiles and docks but not recent history")
+  func portableConfigurationDropsHistory() throws {
     let firstDock = DockConfig(name: "Work")
     let secondDock = DockConfig(name: "Reference")
     let firstProfile = DockProfile(name: "Office", docks: [firstDock])
     let secondProfile = DockProfile(name: "Research", docks: [secondDock])
-    let recentURL = URL(fileURLWithPath: "/tmp/FreeDock Notes.txt")
     let record = RecentFileRecord(
-      path: recentURL.path,
+      path: "/tmp/FreeDock Notes.txt",
       displayName: "FreeDock Notes",
       lastOpenedAt: Date(timeIntervalSince1970: 42)
     )
-    let config = AppConfig(
+    var config = AppConfig(
       profiles: [firstProfile, secondProfile],
       activeProfileID: secondProfile.id,
       recentFiles: [record],
       themes: [DockTheme(name: "Work Glass", dock: firstDock)],
       lockPositions: true
     )
+    config.recentApplications = [
+      RecentApplicationRecord(
+        bundleIdentifier: "com.example.private", path: "/Applications/Private.app",
+        displayName: "Private", lastUsedAt: Date(timeIntervalSince1970: 42))
+    ]
 
-    let decoded = try ConfigFileCodec.decode(
-      ConfigFileCodec.encode(config)
-    )
+    let portable = config.portableForExport
+    let decoded = try ConfigFileCodec.decode(ConfigFileCodec.encode(portable))
 
+    #expect(portable.profiles.count == 2)
+    #expect(portable.recentFiles.isEmpty)
+    #expect(portable.recentApplications.isEmpty)
     #expect(decoded.profiles.map { $0.name } == ["Office", "Research"])
     #expect(
       decoded.profiles.flatMap { $0.docks }.map { $0.name }
-        == ["Work", "Reference"]
-    )
+        == ["Work", "Reference"])
     #expect(decoded.activeProfileID == secondProfile.id)
-    #expect(decoded.recentFiles.compactMap { $0.fileURL } == [recentURL])
+    #expect(decoded.recentFiles.isEmpty)
+    #expect(decoded.recentApplications.isEmpty)
     #expect(decoded.themes.map(\.name) == ["Work Glass"])
     #expect(decoded.lockPositions)
+  }
+
+  @Test("Duplicate item identifiers are refused")
+  func duplicateItemIdentifiersAreRefused() throws {
+    let shared = UUID()
+    let items = [
+      DockItem(id: shared, kind: .application, path: "/Applications/One.app", label: "One"),
+      DockItem(id: shared, kind: .application, path: "/Applications/Two.app", label: "Two"),
+    ]
+    let data = try ConfigFileCodec.encode(
+      AppConfig(docks: [DockConfig(name: "Work", items: items)]))
+
+    #expect(throws: ConfigFileCodecError.duplicateItem) {
+      try ConfigFileCodec.decode(data)
+    }
   }
 
   @Test("Legacy configuration defaults dock positions to unlocked")

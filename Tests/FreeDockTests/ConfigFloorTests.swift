@@ -27,10 +27,12 @@ struct ConfigFloorTests {
     )
   }
 
-  private func mutateJSON(_ data: Data, _ body: (inout [String: Any]) -> Void) throws -> Data {
+  private func mutateJSON(
+    _ data: Data, _ body: (inout [String: Any]) throws -> Void
+  ) throws -> Data {
     var root = try #require(
       try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    body(&root)
+    try body(&root)
     return try JSONSerialization.data(withJSONObject: root)
   }
 
@@ -68,7 +70,7 @@ struct ConfigFloorTests {
   @Test("One unreadable profile still costs only that profile")
   func oneGoodProfileSurvivesOneBad() throws {
     let data = try mutateJSON(sampleData()) { root in
-      var profiles = try! #require(root["profiles"] as? [Any])
+      var profiles = try #require(root["profiles"] as? [Any])
       profiles.append(["nope": true])
       root["profiles"] = profiles
     }
@@ -92,6 +94,53 @@ struct ConfigFloorTests {
 
     #expect(config.profiles.count == 1)
     #expect(config.profiles.first?.docks.first?.name == "Legacy")
+  }
+
+  // MARK: - docks
+
+  @Test("A docks key that is not an array is refused, not read as empty")
+  func docksOfWrongTypeIsRefused() throws {
+    let data = try mutateJSON(sampleData()) { root in
+      root["profiles"] = [["name": "Work", "docks": "not-an-array"]]
+    }
+
+    #expect(throws: (any Error).self) { try ConfigFileCodec.decode(data) }
+  }
+
+  @Test("A docks array where no dock decodes is refused")
+  func allDocksMalformedIsRefused() throws {
+    let data = try mutateJSON(sampleData()) { root in
+      root["profiles"] = [["name": "Work", "docks": [["nope": true]]]]
+    }
+
+    #expect(throws: (any Error).self) { try ConfigFileCodec.decode(data) }
+  }
+
+  @Test("An explicitly empty docks array is still a valid profile")
+  func emptyDocksIsValid() throws {
+    let data = try ConfigFileCodec.encode(
+      AppConfig(profiles: [DockProfile(name: "Empty", docks: [])]))
+
+    let config = try ConfigFileCodec.decode(data)
+
+    #expect(config.profiles.first?.docks.isEmpty == true)
+  }
+
+  @Test("An items key that is not an array is refused, not read as empty")
+  func itemsOfWrongTypeIsRefused() throws {
+    let data = try mutateJSON(sampleData()) { root in
+      var profiles = try #require(root["profiles"] as? [Any])
+      var profile = try #require(profiles.first as? [String: Any])
+      var docks = try #require(profile["docks"] as? [Any])
+      var dock = try #require(docks.first as? [String: Any])
+      dock["items"] = "not-an-array"
+      docks[docks.startIndex] = dock
+      profile["docks"] = docks
+      profiles[profiles.startIndex] = profile
+      root["profiles"] = profiles
+    }
+
+    #expect(throws: (any Error).self) { try ConfigFileCodec.decode(data) }
   }
 
   // MARK: - auxiliary collections
@@ -127,7 +176,7 @@ struct ConfigFloorTests {
     )
     let data = try ConfigFileCodec.encode(config)
     let withoutQuickLaunch = try mutateJSON(data) { root in
-      var shortcuts = try! #require(root["globalShortcuts"] as? [String: Any])
+      var shortcuts = try #require(root["globalShortcuts"] as? [String: Any])
       shortcuts.removeValue(forKey: "quickLaunch")
       root["globalShortcuts"] = shortcuts
     }
