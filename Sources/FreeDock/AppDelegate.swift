@@ -779,21 +779,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc func toggleDock(_ sender: NSMenuItem) {
     guard let id = sender.representedObject as? UUID else { return }
-    if let panel = dockPanels[id] {
-      endQuickLaunch(
-        ifDockID: id,
-        reactivatePreviousApplication: false
-      )
-      closeFolderStack(for: id)
-      cancelDockResizeWork(for: id)
-      pendingAutoHideUpdates.removeValue(forKey: id)
-      // A destroyed panel must not leave its window preview, its event monitors
-      // or a `.presented` hover session behind.
-      windowPreviewController.close(resetNativeController: true)
-      panel.tearDown()
-      dockPanels.removeValue(forKey: id)
-      dockStates.removeValue(forKey: id)
-      runtimeDisplayStates.removeValue(forKey: id)
+    if dockPanels[id] != nil {
+      tearDownDock(id)
     } else if let config = configManager.config.docks.first(where: { $0.id == id }) {
       showDock(config)
     }
@@ -858,20 +845,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func performDeleteDock(_ id: UUID) {
-    endQuickLaunch(
-      ifDockID: id,
-      reactivatePreviousApplication: false
-    )
-    closeFolderStack(for: id)
-    cancelDockResizeWork(for: id)
-    pendingAutoHideUpdates.removeValue(forKey: id)
-    // A destroyed panel must not leave its window preview, its event monitors
-    // or a `.presented` hover session behind.
-    windowPreviewController.close(resetNativeController: true)
-    dockPanels[id]?.tearDown()
-    dockPanels.removeValue(forKey: id)
-    dockStates.removeValue(forKey: id)
-    runtimeDisplayStates.removeValue(forKey: id)
+    tearDownDock(id)
     configManager.config.docks.removeAll(where: { $0.id == id })
     configManager.save()
     rebuildMenu()
