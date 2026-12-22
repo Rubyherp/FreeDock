@@ -279,14 +279,8 @@ extension AppDelegate {
     title: String,
     message: String
   ) {
-    let alert = NSAlert()
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .informational
-    alert.messageText = title
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
     NSApp.activate(ignoringOtherApps: true)
-    alert.runModal()
+    presentNotice(title: title, message: message, style: .informational)
   }
 
   func recordRecentDocument(_ url: URL) {
@@ -401,13 +395,12 @@ extension AppDelegate {
 
   func confirmAndClearRecentFiles() {
     guard !configManager.config.recentFiles.isEmpty else {
-      let alert = NSAlert()
-      alert.icon = NSApp.applicationIconImage
-      alert.messageText = "No Recent Files"
-      alert.informativeText =
-        "Open a document through FreeDock and it will appear in the Recent Files stack."
-      alert.addButton(withTitle: "OK")
-      alert.runModal()
+      presentNotice(
+        title: "No Recent Files",
+        message:
+          "Open a document through FreeDock and it will appear in the Recent Files stack.",
+        style: .informational
+      )
       return
     }
 

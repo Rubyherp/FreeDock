@@ -76,14 +76,12 @@ extension AppDelegate {
 
   func confirmAndRestoreLastWorkingConfiguration() {
     guard configManager.hasRecoverableBackup else {
-      let alert = NSAlert()
-      alert.icon = NSApp.applicationIconImage
-      alert.alertStyle = .informational
-      alert.messageText = "No Recovery Backup Available"
-      alert.informativeText =
-        "FreeDock creates recovery history after configuration changes. There is not a valid earlier version to restore yet."
-      alert.addButton(withTitle: "OK")
-      alert.runModal()
+      presentNotice(
+        title: "No Recovery Backup Available",
+        message:
+          "FreeDock creates recovery history after configuration changes. There is not a valid earlier version to restore yet.",
+        style: .informational
+      )
       return
     }
 
@@ -115,18 +113,16 @@ extension AppDelegate {
   }
 
   func showAutomaticRecoveryNotice(generation: Int) {
-    let alert = NSAlert()
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .informational
-    alert.messageText = "FreeDock Recovered Your Configuration"
     let version =
       generation == 0
       ? "the newest automatic backup"
       : "an earlier automatic backup"
-    alert.informativeText =
-      "The main configuration file could not be read, so FreeDock restored \(version). Your docks and profiles are safe, and the damaged file has been repaired."
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(
+      title: "FreeDock Recovered Your Configuration",
+      message:
+        "The main configuration file could not be read, so FreeDock restored \(version). Your docks and profiles are safe, and the damaged file has been repaired.",
+      style: .informational
+    )
   }
 
   func exportActiveProfile() {
@@ -240,12 +236,8 @@ extension AppDelegate {
   }
 
   func showConfigurationFileError(title: String, error: Error) {
-    let alert = NSAlert(error: error)
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .warning
-    alert.messageText = title
-    alert.informativeText = error.localizedDescription
-    alert.runModal()
+    presentNotice(
+      title: title, message: error.localizedDescription, style: .warning)
   }
 
 }

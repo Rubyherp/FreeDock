@@ -411,14 +411,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
-    let alert = NSAlert()
-    alert.alertStyle = .informational
-    alert.messageText = "Open Privacy Settings"
-    alert.informativeText = """
-      Open System Settings → Privacy & Security and select \(permission.title). On macOS 12, open System Preferences → Security & Privacy → Privacy.
-      """
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(
+      title: "Open Privacy Settings",
+      message: """
+        Open System Settings → Privacy & Security and select \(permission.title). On macOS 12, open System Preferences → Security & Privacy → Privacy.
+        """,
+      style: .informational
+    )
   }
 
   func handleDockManagementAction(_ action: DockManagementAction) {
@@ -539,13 +538,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func showTrashError(title: String, message: String) {
-    let alert = NSAlert()
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .warning
-    alert.messageText = title
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(title: title, message: message, style: .warning)
   }
 
   func configureRecentApplicationTracking() {
@@ -992,12 +985,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func showDockNameError(_ message: String) {
-    let alert = NSAlert()
-    alert.alertStyle = .informational
-    alert.messageText = "Choose Another Dock Name"
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(
+      title: "Choose Another Dock Name", message: message, style: .informational)
   }
 
   func duplicateDock(_ id: UUID) {

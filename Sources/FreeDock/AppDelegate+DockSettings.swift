@@ -98,12 +98,7 @@ extension AppDelegate {
   }
 
   func showSystemDockImportNotice(title: String, message: String) {
-    let alert = NSAlert()
-    alert.icon = NSApp.applicationIconImage
-    alert.messageText = title
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(title: title, message: message, style: .informational)
   }
 
   func confirmAndResetDockSettings(_ id: UUID) {
@@ -253,13 +248,7 @@ extension AppDelegate {
   }
 
   func showThemeError(_ message: String) {
-    let alert = NSAlert()
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .warning
-    alert.messageText = "Theme Not Saved"
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(title: "Theme Not Saved", message: message, style: .warning)
   }
 
   func applyDockSettings(_ settings: DockSettings, to targetIDs: Set<UUID>) {

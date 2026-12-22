@@ -172,12 +172,7 @@ extension AppDelegate {
   }
 
   func showProfileNameError(_ message: String) {
-    let alert = NSAlert()
-    alert.alertStyle = .informational
-    alert.messageText = "Choose Another Name"
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(title: "Choose Another Name", message: message, style: .informational)
   }
 
   func suggestedProfileName() -> String {
