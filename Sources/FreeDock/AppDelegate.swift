@@ -538,10 +538,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
-  func showTrashError(title: String, error: Error) {
-    showTrashError(title: title, message: error.localizedDescription)
-  }
-
   func showTrashError(title: String, message: String) {
     let alert = NSAlert()
     alert.icon = NSApp.applicationIconImage
