@@ -323,10 +323,7 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
       localizedName.flatMap { $0.isEmpty ? nil : $0 }
       ?? fallbackName
 
-    if kind == .application {
-      return (name as NSString).deletingPathExtension
-    }
-    return name
+    return DockItem.displayLabel(label: nil, kind: kind, fileName: name)
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -419,6 +416,41 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
     }
     try container.encodeIfPresent(bookmarkData, forKey: .bookmarkData)
     try container.encode(isSeparator, forKey: .isSeparator)
+  }
+}
+
+extension DockItem {
+  /// The display-label rule shared by item creation, presentation and Quick
+  /// Launch: a non-empty user label wins; otherwise the supplied file-system
+  /// name, with the `.app` extension removed for applications.
+  static func displayLabel(label: String?, kind: DockItemKind, fileName: String) -> String {
+    let base = label?.trimmedNonEmpty ?? fileName
+    return kind == .application ? (base as NSString).deletingPathExtension : base
+  }
+
+  /// Applies the same rule to a caller-supplied file name (for example the
+  /// localized display name a presentation resolves).
+  func displayLabel(fileName: String) -> String {
+    Self.displayLabel(label: label, kind: kind, fileName: fileName)
+  }
+
+  /// The display label derived from this item's stored values, without touching
+  /// the filesystem.
+  var displayLabel: String {
+    if let label = label?.trimmedNonEmpty {
+      return label
+    }
+    if kind == .trash {
+      return "Trash"
+    }
+    if let smartStackSource {
+      return smartStackSource.defaultLabel
+    }
+    let component = URL(fileURLWithPath: path).lastPathComponent
+    guard !component.isEmpty else {
+      return ""
+    }
+    return displayLabel(fileName: component)
   }
 }
 

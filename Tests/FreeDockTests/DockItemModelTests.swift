@@ -297,6 +297,28 @@ struct DockItemModelTests {
     #expect(copy.bookmarkData == item.bookmarkData)
   }
 
+  @Test("Display labels prefer the user label, then the file name, without the app extension")
+  func displayLabelRule() {
+    let application = DockItem(kind: .application, path: "/Applications/Notes.app")
+    let labelled = DockItem(
+      kind: .application,
+      path: "/Applications/Notes.app",
+      label: "  Notes  "
+    )
+    let document = DockItem(kind: .document, path: "/tmp/Report.pdf")
+    let trash = DockItem.trash()
+    let stack = DockItem.downloadsStack(label: nil)
+
+    #expect(application.displayLabel == "Notes")
+    #expect(labelled.displayLabel == "Notes")
+    #expect(document.displayLabel == "Report.pdf")
+    #expect(trash.displayLabel == "Trash")
+    #expect(stack.displayLabel == "Downloads")
+    #expect(
+      DockItem.displayLabel(label: nil, kind: .application, fileName: "Notes.app") == "Notes"
+    )
+  }
+
   private func makeDockItemTemporaryDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory
       .appendingPathComponent("freedock-items-\(UUID().uuidString)")

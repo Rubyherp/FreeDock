@@ -143,7 +143,7 @@ struct DockItemPresentation {
         )
       image.size = NSSize(width: 64, height: 64)
       return DockItemPresentation(
-        displayName: item.label?.trimmedNonEmpty ?? "Trash",
+        displayName: item.displayLabel,
         icon: image,
         bundleID: nil,
         isAvailable: TrashController.trashURL != nil,
@@ -161,17 +161,13 @@ struct DockItemPresentation {
       && FileManager.default.fileExists(atPath: path)
     let fallbackName = URL(fileURLWithPath: path).lastPathComponent
     let resolvedName =
-      item.label?.trimmedNonEmpty
-      ?? (path.isEmpty
+      (path.isEmpty
       ? item.kind.displayName
       : FileManager.default.displayName(atPath: path))
       .trimmedNonEmpty
       ?? fallbackName.trimmedNonEmpty
       ?? item.kind.displayName
-    let displayName =
-      item.kind == .application
-      ? (resolvedName as NSString).deletingPathExtension
-      : resolvedName
+    let displayName = item.displayLabel(fileName: resolvedName)
 
     let icon: NSImage
     if let customIcon = customIcon(for: item) {
@@ -206,9 +202,7 @@ struct DockItemPresentation {
     _ item: DockItem,
     source: SmartStackSource
   ) -> DockItemPresentation {
-    let displayName =
-      item.label?.trimmedNonEmpty
-      ?? source.defaultLabel
+    let displayName = item.displayLabel
 
     switch source {
     case .recentFiles:
