@@ -62,7 +62,7 @@ extension DockPreferencesView {
           // Profile shortcuts are global, which is why they sit on an app-wide pane.
           HStack(spacing: 6) {
             Text("Switch profiles")
-            PreferencesScopeChip(scope: .profile)
+            PreferencesScopeChip(rowScope: PreferencesRowScope(scope: .profile, pane: .general))
           }
           Text(
             "Assign a global shortcut to each workflow. Press Delete while recording to clear one."

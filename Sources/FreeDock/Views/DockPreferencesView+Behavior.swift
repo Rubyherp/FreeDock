@@ -41,8 +41,7 @@ extension DockPreferencesView {
 
       scopedSettingRow(
         "Quick Launch searches all docks",
-        scope: .dock,
-        pane: .behavior
+        rowScope: PreferencesRowScope(scope: .dock, pane: .behavior)
       ) {
         Toggle(
           "Quick Launch searches all docks",

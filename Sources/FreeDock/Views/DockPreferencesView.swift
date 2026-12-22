@@ -454,8 +454,8 @@ struct DockPreferencesView: View {
     } label: {
       HStack(spacing: 8) {
         Text(hit.row.title).font(.system(size: 12.5))
-        if hit.row.scope.needsChip(in: hit.row.pane) {
-          PreferencesScopeChip(scope: hit.row.scope)
+        if hit.row.rowScope.needsChip {
+          PreferencesScopeChip(rowScope: hit.row.rowScope)
         }
         Spacer(minLength: 12)
         Text(hit.row.pane.title)
@@ -585,16 +585,15 @@ struct DockPreferencesView: View {
     description: String,
     buttonTitle: String,
     isDisabled: Bool = false,
-    scope: PreferencesScope? = nil,
-    pane: PreferencesPane? = nil,
+    rowScope: PreferencesRowScope? = nil,
     action: @escaping () -> Void
   ) -> some View {
     HStack(spacing: 18) {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 6) {
           Text(title)
-          if let scope, let pane, scope.needsChip(in: pane) {
-            PreferencesScopeChip(scope: scope)
+          if let rowScope, rowScope.needsChip {
+            PreferencesScopeChip(rowScope: rowScope)
           }
         }
         Text(description)
