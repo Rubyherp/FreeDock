@@ -15,6 +15,7 @@ struct OnboardingView: View {
   @State private var accessibilityGranted = false
   @State private var screenRecordingGranted = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
   /// The user grants access inside System Settings, where FreeDock cannot see a
   /// tap, so the rows have to ask macOS themselves instead of trusting the button.
@@ -165,7 +166,8 @@ struct OnboardingView: View {
       .background(.ultraThinMaterial, in: Capsule())
       .overlay {
         Capsule()
-          .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.6)
+          .strokeBorder(
+            Color.white.opacity(colorSchemeContrast == .increased ? 0.32 : 0.12), lineWidth: 0.6)
       }
     }
     .padding(.horizontal, 28)
@@ -404,7 +406,8 @@ struct OnboardingView: View {
     )
     .overlay {
       RoundedRectangle(cornerRadius: 15, style: .continuous)
-        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
+        .strokeBorder(
+          Color.white.opacity(colorSchemeContrast == .increased ? 0.32 : 0.12), lineWidth: 0.7)
     }
     .accessibilityElement(children: .contain)
   }
@@ -467,7 +470,8 @@ struct OnboardingView: View {
     )
     .overlay {
       RoundedRectangle(cornerRadius: 16, style: .continuous)
-        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
+        .strokeBorder(
+          Color.white.opacity(colorSchemeContrast == .increased ? 0.32 : 0.12), lineWidth: 0.7)
     }
     .shadow(color: .black.opacity(0.07), radius: 10, y: 5)
   }
@@ -517,7 +521,8 @@ struct OnboardingView: View {
     )
     .overlay {
       RoundedRectangle(cornerRadius: 15, style: .continuous)
-        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7)
+        .strokeBorder(
+          Color.white.opacity(colorSchemeContrast == .increased ? 0.32 : 0.12), lineWidth: 0.7)
     }
   }
 
