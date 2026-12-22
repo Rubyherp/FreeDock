@@ -28,7 +28,7 @@ report artifact (neither is required). `Package` additionally builds and
 validates the universal app bundle, but only on `main` and on `v*` tags, because
 that build is the slowest step and a pull request does not need a release artifact.
 
-The suite is fast (368 tests, well under a second). If it feels slow, the build
+The suite is fast (378 tests, well under a second). If it feels slow, the build
 is the cost, not the tests.
 
 ## Pull Request Guidelines
