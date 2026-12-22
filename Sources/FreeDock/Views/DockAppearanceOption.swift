@@ -12,11 +12,7 @@ struct DockAppearanceOption: View {
         HStack(spacing: 5) {
           ForEach(0..<4) { _ in
             RoundedRectangle(cornerRadius: 4)
-              .fill(
-                appearance == .dark
-                  ? Color.white.opacity(0.65)
-                  : appearance == .light ? Color.black.opacity(0.3) : Color.primary.opacity(0.3)
-              )
+              .fill(appearance.previewIconColor)
               .frame(width: 17, height: 20)
           }
         }

@@ -168,14 +168,7 @@ struct DockContentView: View {
   }
 
   var chromeColor: Color {
-    switch state.appearance {
-    case .glass:
-      return .primary
-    case .light:
-      return .black
-    case .dark:
-      return .white
-    }
+    state.appearance.foregroundColor
   }
 
   var tracksPointerLocation: Bool {
