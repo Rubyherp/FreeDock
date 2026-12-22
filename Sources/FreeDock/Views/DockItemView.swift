@@ -17,21 +17,6 @@ enum DockApplicationHoverTooltip {
   }
 }
 
-extension View {
-  @ViewBuilder
-  fileprivate func optionalAccessibilityAction(
-    named name: String,
-    isEnabled: Bool,
-    action: @escaping () -> Void
-  ) -> some View {
-    if isEnabled {
-      accessibilityAction(named: Text(name), action)
-    } else {
-      self
-    }
-  }
-}
-
 struct DockItemView: View {
   let item: DockItem
   let iconSize: Double
