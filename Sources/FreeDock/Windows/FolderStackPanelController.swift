@@ -57,21 +57,17 @@ final class FolderStackPanelController: NSObject, NSWindowDelegate {
     TooltipManager.shared.hide()
     autoHideToken = sourceDock.beginTransientInteraction()
 
-    let anchorRect =
-      sourceRect.isEmpty
-      ? CGRect(
-        x: sourceDock.frame.midX - 24,
-        y: sourceDock.frame.midY - 24,
-        width: 48,
-        height: 48
-      )
-      : sourceRect
+    let anchorRect = PanelAnchor.rect(
+      sourceRect: sourceRect,
+      sourceDock: sourceDock
+    )
     sourceRect = anchorRect
-    let screen =
-      NSScreen.screens.first {
-        $0.frame.contains(CGPoint(x: anchorRect.midX, y: anchorRect.midY))
-      } ?? sourceDock.screen ?? NSScreen.main
-    guard let screen else {
+    guard
+      let screen = PanelAnchor.screen(
+        containing: anchorRect,
+        sourceDock: sourceDock
+      )
+    else {
       close()
       return
     }

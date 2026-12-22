@@ -800,22 +800,16 @@ final class WindowPreviewPanelController {
 
   private func positionPanel() {
     guard let target, let sourceDock else { return }
-    let sourceRect =
-      target.sourceRect.isEmpty
-      ? CGRect(
-        x: sourceDock.frame.midX - 24,
-        y: sourceDock.frame.midY - 24,
-        width: 48,
-        height: 48
+    let sourceRect = PanelAnchor.rect(
+      sourceRect: target.sourceRect,
+      sourceDock: sourceDock
+    )
+    guard
+      let screen = PanelAnchor.screen(
+        containing: sourceRect,
+        sourceDock: sourceDock
       )
-      : target.sourceRect
-    let screen =
-      NSScreen.screens.first {
-        $0.frame.contains(
-          CGPoint(x: sourceRect.midX, y: sourceRect.midY)
-        )
-      } ?? sourceDock.screen ?? NSScreen.main
-    guard let screen else { return }
+    else { return }
 
     let placement = WindowPreviewPanelGeometry.placement(
       size: preferredPanelSize,
