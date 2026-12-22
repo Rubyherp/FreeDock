@@ -122,6 +122,16 @@ struct GlobalShortcutTests {
         == GlobalShortcutSettings.defaultProfileShortcuts[1])
   }
 
+  @Test("Shortcut bindings keep their key code and modifiers")
+  func bindingFields() {
+    let binding = ShortcutBinding(
+      keyCode: UInt32(kVK_ANSI_K),
+      modifiers: UInt32(cmdKey) | UInt32(shiftKey)
+    )
+    #expect(binding.keyCode == UInt32(kVK_ANSI_K))
+    #expect(binding.modifiers == UInt32(cmdKey) | UInt32(shiftKey))
+  }
+
   @Test("Shortcut registration identifiers are stable and disjoint")
   func registrationIdentifiers() {
     #expect(ShortcutRegistrationID.showHide == 1)

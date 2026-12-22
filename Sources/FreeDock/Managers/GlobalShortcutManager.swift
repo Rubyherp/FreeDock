@@ -1,6 +1,11 @@
 import Carbon.HIToolbox
 import Foundation
 
+struct ShortcutBinding: Equatable, Sendable {
+  let keyCode: UInt32
+  let modifiers: UInt32
+}
+
 final class GlobalShortcutManager: @unchecked Sendable {
   static let standardModifiers = UInt32(controlKey) | UInt32(optionKey)
   static let showHideKeyCode = UInt32(kVK_Space)
@@ -22,7 +27,7 @@ final class GlobalShortcutManager: @unchecked Sendable {
   private var eventHandler: EventHandlerRef?
   private var hotKeyReferences: [EventHotKeyRef] = []
   private var actions: [UInt32: @MainActor () -> Void] = [:]
-  private var bindings: [UInt32: (UInt32, UInt32)] = [:]
+  private var bindings: [UInt32: ShortcutBinding] = [:]
   private var recordingObservers: [NSObjectProtocol] = []
   private var isSuspended = false
 
@@ -77,8 +82,8 @@ final class GlobalShortcutManager: @unchecked Sendable {
       guard let action = actions[id] else { continue }
       let registered = register(
         id: id,
-        keyCode: binding.0,
-        modifiers: binding.1,
+        keyCode: binding.keyCode,
+        modifiers: binding.modifiers,
         action: action
       )
       if !registered { failed.insert(id) }
@@ -112,7 +117,7 @@ final class GlobalShortcutManager: @unchecked Sendable {
       failedShortcutIDs.insert(id)
       return false
     }
-    bindings[id] = (keyCode, modifiers)
+    bindings[id] = ShortcutBinding(keyCode: keyCode, modifiers: modifiers)
     actions[id] = action
     // While suspended nothing is registered; the binding is queued and the
     // resume path reports whatever macOS refuses to hand back.
