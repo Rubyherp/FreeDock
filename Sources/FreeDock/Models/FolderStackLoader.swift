@@ -94,10 +94,10 @@ enum FolderStackLoader {
     let folderValues = try? standardizedURL.resourceValues(
       forKeys: [.contentTypeKey, .isDirectoryKey, .isPackageKey]
     )
-    let isApplication =
-      standardizedURL.pathExtension.caseInsensitiveCompare("app")
-      == .orderedSame
-      || folderValues?.contentType?.conforms(to: .application) == true
+    let isApplication = DockItemKind.isApplicationBundle(
+      url: standardizedURL,
+      contentType: folderValues?.contentType
+    )
     guard folderValues?.isDirectory == true,
       folderValues?.isPackage != true,
       !isApplication
@@ -190,8 +190,7 @@ enum FolderStackLoader {
     let contentType = values?.contentType
     let isApplication =
       isDirectory
-      && (url.pathExtension.caseInsensitiveCompare("app") == .orderedSame
-        || contentType?.conforms(to: .application) == true)
+      && DockItemKind.isApplicationBundle(url: url, contentType: contentType)
     let isFolder = isDirectory && !isPackage && !isApplication
     let kindDescription: String
     if isFolder {

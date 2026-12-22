@@ -283,11 +283,8 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
     let directory = values?.isDirectory ?? isDirectory.boolValue
     let isApplication =
       directory
-      && (standardizedURL.pathExtension.caseInsensitiveCompare("app")
-        == .orderedSame
-        || classificationURL.pathExtension.caseInsensitiveCompare("app")
-          == .orderedSame
-        || contentType?.conforms(to: .application) == true)
+      && (DockItemKind.isApplicationBundle(url: standardizedURL, contentType: contentType)
+        || DockItemKind.isApplicationBundle(url: classificationURL))
 
     if isApplication {
       return application(at: standardizedURL)
@@ -422,5 +419,15 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
     }
     try container.encodeIfPresent(bookmarkData, forKey: .bookmarkData)
     try container.encode(isSeparator, forKey: .isSeparator)
+  }
+}
+
+extension DockItemKind {
+  /// Whether a file-system URL looks like an application bundle: an `.app`
+  /// package or an application content type. Callers that also need the URL to
+  /// be a directory check that themselves.
+  static func isApplicationBundle(url: URL, contentType: UTType? = nil) -> Bool {
+    url.pathExtension.caseInsensitiveCompare("app") == .orderedSame
+      || contentType?.conforms(to: .application) == true
   }
 }
