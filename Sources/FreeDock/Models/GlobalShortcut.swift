@@ -231,16 +231,21 @@ struct GlobalShortcutSettings: Codable, Equatable, Sendable {
   }
 
   func shortcut(for action: GlobalShortcutAction) -> GlobalShortcut {
-    switch action {
-    case .showHideDocks: return showHideDocks
-    case .quickLaunch: return quickLaunch
-    }
+    self[keyPath: Self.keyPath(for: action)]
   }
 
   mutating func set(_ shortcut: GlobalShortcut, for action: GlobalShortcutAction) {
+    self[keyPath: Self.keyPath(for: action)] = shortcut
+  }
+
+  /// Single key-path mapping driving both accessors, so a new action cannot be
+  /// wired into one and forgotten in the other.
+  private static func keyPath(
+    for action: GlobalShortcutAction
+  ) -> WritableKeyPath<GlobalShortcutSettings, GlobalShortcut> {
     switch action {
-    case .showHideDocks: showHideDocks = shortcut
-    case .quickLaunch: quickLaunch = shortcut
+    case .showHideDocks: \.showHideDocks
+    case .quickLaunch: \.quickLaunch
     }
   }
 

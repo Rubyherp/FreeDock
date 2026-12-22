@@ -122,6 +122,33 @@ struct GlobalShortcutTests {
         == GlobalShortcutSettings.defaultProfileShortcuts[1])
   }
 
+  @Test("Every global action round-trips through one settings mapping")
+  func actionRoundTrip() {
+    var settings = GlobalShortcutSettings()
+    for (index, action) in GlobalShortcutAction.allCases.enumerated() {
+      let shortcut = GlobalShortcut(
+        keyCode: GlobalShortcutManager.profileKeyCodes[
+          index % GlobalShortcutManager.profileKeyCodes.count],
+        modifiers: GlobalShortcutManager.standardModifiers
+      )
+      settings.set(shortcut, for: action)
+      #expect(settings.shortcut(for: action) == shortcut)
+    }
+    #expect(
+      settings.shortcut(for: .showHideDocks)
+        != settings.shortcut(for: .quickLaunch)
+    )
+  }
+
+  @Test("Encoded shortcut settings keep their on-disk key names")
+  func encodedKeyNames() throws {
+    let data = try JSONEncoder().encode(GlobalShortcutSettings())
+    let object = try #require(
+      try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    )
+    #expect(Set(object.keys) == ["showHideDocks", "quickLaunch", "profileShortcuts"])
+  }
+
   @Test("Shortcut bindings keep their key code and modifiers")
   func bindingFields() {
     let binding = ShortcutBinding(
