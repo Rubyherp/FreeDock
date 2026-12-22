@@ -5,7 +5,7 @@ import Testing
 
 @Test("Folder stacks filter hidden files and treat packages as leaf entries")
 func folderStackFilteringAndPackages() throws {
-  let temporaryDirectory = try makeFolderStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("folder-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let applicationURL = temporaryDirectory.appendingPathComponent("Example.app")
@@ -56,7 +56,7 @@ func folderStackFilteringAndPackages() throws {
 
 @Test("Folder stacks apply deterministic name and modification-date sorting")
 func folderStackSorting() throws {
-  let temporaryDirectory = try makeFolderStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("folder-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let alphaURL = temporaryDirectory.appendingPathComponent("Alpha.txt")
@@ -107,7 +107,7 @@ func folderStackSorting() throws {
 
 @Test("Folder stack kind sorting uses kind then name")
 func folderStackKindSorting() throws {
-  let temporaryDirectory = try makeFolderStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("folder-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let applicationURL = temporaryDirectory.appendingPathComponent("Zulu.app")
@@ -140,7 +140,7 @@ func folderStackKindSorting() throws {
 
 @Test("Folder stacks honor requested limits and the global 200-item cap")
 func folderStackLimitAndCap() throws {
-  let temporaryDirectory = try makeFolderStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("folder-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   for index in 0..<205 {
@@ -171,7 +171,7 @@ func folderStackLimitAndCap() throws {
 
 @Test("Folder stack snapshots are live")
 func folderStackSnapshotsAreLive() throws {
-  let temporaryDirectory = try makeFolderStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("folder-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let first = try FolderStackLoader.load(
@@ -193,7 +193,7 @@ func folderStackSnapshotsAreLive() throws {
 
 @Test("Folder stack loader rejects documents and application packages")
 func folderStackRejectsNonFolders() throws {
-  let temporaryDirectory = try makeFolderStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("folder-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let documentURL = temporaryDirectory.appendingPathComponent("Notes.txt")
@@ -216,14 +216,4 @@ func folderStackRejectsNonFolders() throws {
       options: FolderStackOptions()
     )
   }
-}
-
-private func makeFolderStackTemporaryDirectory() throws -> URL {
-  let url = FileManager.default.temporaryDirectory
-    .appendingPathComponent("freedock-stack-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: url,
-    withIntermediateDirectories: true
-  )
-  return url
 }

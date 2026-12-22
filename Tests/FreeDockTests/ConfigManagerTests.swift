@@ -6,8 +6,7 @@ import Testing
 @MainActor
 @Test("Immediate background saves preserve import ordering and backups")
 func backgroundSaveOrdering() async throws {
-  let directory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("fd-save-order-\(UUID().uuidString)")
+  let directory = try makeTemporaryDirectory("save-order")
   defer { try? FileManager.default.removeItem(at: directory) }
   let path = directory.appendingPathComponent("freedock.json")
   let manager = ConfigManager(configPath: path)
@@ -25,9 +24,7 @@ func backgroundSaveOrdering() async throws {
 @MainActor
 @Test("ConfigManager saves and reloads config")
 func saveAndLoad() throws {
-  let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
-    "fd-test-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+  let tempDir = try makeTemporaryDirectory("config-save")
   defer { try? FileManager.default.removeItem(at: tempDir) }
 
   let path = tempDir.appendingPathComponent("freedock.json")
@@ -46,9 +43,7 @@ func saveAndLoad() throws {
 @MainActor
 @Test("Backup file is created on save")
 func backupCreated() throws {
-  let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
-    "fd-test-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+  let tempDir = try makeTemporaryDirectory("config-backup")
   defer { try? FileManager.default.removeItem(at: tempDir) }
 
   let path = tempDir.appendingPathComponent("freedock.json")
@@ -67,9 +62,10 @@ func backupCreated() throws {
 
 @MainActor
 @Test("Load returns empty config for missing file")
-func missingFile() {
-  let path = FileManager.default.temporaryDirectory.appendingPathComponent(
-    "fd-nonexistent-\(UUID().uuidString).json")
+func missingFile() throws {
+  let tempDir = try makeTemporaryDirectory("config-missing")
+  defer { try? FileManager.default.removeItem(at: tempDir) }
+  let path = tempDir.appendingPathComponent("nonexistent.json")
   let mgr = ConfigManager(configPath: path)
   #expect(!mgr.loadedFromDisk)
   #expect(mgr.config.docks.isEmpty)
@@ -78,12 +74,7 @@ func missingFile() {
 @MainActor
 @Test("ConfigManager keeps three rotating backup generations")
 func rotatingBackups() throws {
-  let tempDir = FileManager.default.temporaryDirectory
-    .appendingPathComponent("fd-test-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: tempDir,
-    withIntermediateDirectories: true
-  )
+  let tempDir = try makeTemporaryDirectory("config-rotating")
   defer { try? FileManager.default.removeItem(at: tempDir) }
 
   let path = tempDir.appendingPathComponent("freedock.json")
@@ -105,12 +96,7 @@ func rotatingBackups() throws {
 @MainActor
 @Test("ConfigManager recovers from the newest valid backup")
 func recoversFromBackup() throws {
-  let tempDir = FileManager.default.temporaryDirectory
-    .appendingPathComponent("fd-test-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: tempDir,
-    withIntermediateDirectories: true
-  )
+  let tempDir = try makeTemporaryDirectory("config-recovery")
   defer { try? FileManager.default.removeItem(at: tempDir) }
 
   let path = tempDir.appendingPathComponent("freedock.json")
@@ -130,12 +116,7 @@ func recoversFromBackup() throws {
 @MainActor
 @Test("ConfigManager skips corrupt backup generations")
 func skipsCorruptBackups() throws {
-  let tempDir = FileManager.default.temporaryDirectory
-    .appendingPathComponent("fd-test-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: tempDir,
-    withIntermediateDirectories: true
-  )
+  let tempDir = try makeTemporaryDirectory("config-corrupt-backup")
   defer { try? FileManager.default.removeItem(at: tempDir) }
 
   let path = tempDir.appendingPathComponent("freedock.json")
@@ -157,12 +138,7 @@ func skipsCorruptBackups() throws {
 @MainActor
 @Test("Saving after corruption preserves the valid backup")
 func corruptPrimaryIsNotRotated() throws {
-  let tempDir = FileManager.default.temporaryDirectory
-    .appendingPathComponent("fd-test-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: tempDir,
-    withIntermediateDirectories: true
-  )
+  let tempDir = try makeTemporaryDirectory("config-preserve-backup")
   defer { try? FileManager.default.removeItem(at: tempDir) }
 
   let path = tempDir.appendingPathComponent("freedock.json")
@@ -187,12 +163,7 @@ func corruptPrimaryIsNotRotated() throws {
 @MainActor
 @Test("Manual restore persists the latest working backup")
 func manualRestore() async throws {
-  let tempDir = FileManager.default.temporaryDirectory
-    .appendingPathComponent("fd-test-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: tempDir,
-    withIntermediateDirectories: true
-  )
+  let tempDir = try makeTemporaryDirectory("config-restore")
   defer { try? FileManager.default.removeItem(at: tempDir) }
 
   let path = tempDir.appendingPathComponent("freedock.json")
@@ -209,9 +180,8 @@ func manualRestore() async throws {
 
 @MainActor
 @Test("ConfigManager creates a missing configuration directory")
-func createsMissingDirectory() {
-  let tempDir = FileManager.default.temporaryDirectory
-    .appendingPathComponent("fd-test-\(UUID().uuidString)")
+func createsMissingDirectory() throws {
+  let tempDir = try makeTemporaryDirectory("config-create-dir")
   defer { try? FileManager.default.removeItem(at: tempDir) }
 
   let path =

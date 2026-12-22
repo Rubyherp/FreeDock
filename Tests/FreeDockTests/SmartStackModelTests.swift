@@ -141,7 +141,7 @@ func appConfigRecentFilePersistence() throws {
 
 @Test("Recent history accepts only existing local documents")
 func recentFileHistoryLocalDocumentsOnly() throws {
-  let temporaryDirectory = try makeSmartStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("smart-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let documentURL = temporaryDirectory.appendingPathComponent("Notes.txt")
@@ -184,7 +184,7 @@ func recentFileHistoryLocalDocumentsOnly() throws {
 
 @Test("Recent history deduplicates canonical paths and moves reopened files")
 func recentFileHistoryCanonicalDeduplication() throws {
-  let temporaryDirectory = try makeSmartStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("smart-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let targetURL = temporaryDirectory.appendingPathComponent("Document.txt")
@@ -238,7 +238,7 @@ func recentFileHistoryCapsAndOrdering() {
 
 @Test("Smart stack planner rejects source and Downloads-folder duplicates per dock")
 func smartStackAdditionPlanning() throws {
-  let temporaryDirectory = try makeSmartStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("smart-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
   let downloadsURL = temporaryDirectory.appendingPathComponent("Downloads")
   let downloadsAliasURL =
@@ -297,7 +297,7 @@ func smartStackAdditionPlanning() throws {
 
 @Test("Recent smart stack snapshots omit stale and hidden records")
 func recentSmartStackSnapshot() throws {
-  let temporaryDirectory = try makeSmartStackTemporaryDirectory()
+  let temporaryDirectory = try makeTemporaryDirectory("smart-stack")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let olderURL = temporaryDirectory.appendingPathComponent("Older.txt")
@@ -364,7 +364,7 @@ func recentSmartStackSnapshot() throws {
 
 @Test("Downloads smart stacks resolve dynamically and preserve folder loading")
 func downloadsSmartStackSnapshot() throws {
-  let downloadsURL = try makeSmartStackTemporaryDirectory()
+  let downloadsURL = try makeTemporaryDirectory("smart-stack")
   defer { try? FileManager.default.removeItem(at: downloadsURL) }
 
   let olderURL = downloadsURL.appendingPathComponent("Older.txt")
@@ -394,14 +394,4 @@ func downloadsSmartStackSnapshot() throws {
     options: FolderStackOptions()
   )
   #expect(unifiedFolderSnapshot == originalFolderSnapshot)
-}
-
-private func makeSmartStackTemporaryDirectory() throws -> URL {
-  let url = FileManager.default.temporaryDirectory
-    .appendingPathComponent("freedock-smart-stack-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: url,
-    withIntermediateDirectories: true
-  )
-  return url
 }

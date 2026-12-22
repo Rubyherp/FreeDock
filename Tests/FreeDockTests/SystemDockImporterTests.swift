@@ -166,12 +166,7 @@ func systemDockPathResolutionPrefersPinnedPath() {
 
 @Test("System Dock app validation requires a launchable bundle")
 func systemDockApplicationValidation() throws {
-  let temporaryDirectory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("freedock-import-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: temporaryDirectory,
-    withIntermediateDirectories: true
-  )
+  let temporaryDirectory = try makeTemporaryDirectory("import-validation")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let directoryOnly = temporaryDirectory.appendingPathComponent("Directory.app")
@@ -192,12 +187,7 @@ func systemDockApplicationValidation() throws {
 
 @Test("System Dock imports preserve stable symlink paths")
 func systemDockImportPreservesSymlinkPath() throws {
-  let temporaryDirectory = FileManager.default.temporaryDirectory
-    .appendingPathComponent("freedock-symlink-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(
-    at: temporaryDirectory,
-    withIntermediateDirectories: true
-  )
+  let temporaryDirectory = try makeTemporaryDirectory("import-symlink")
   defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
   let targetURL = temporaryDirectory.appendingPathComponent("Physical.app")
