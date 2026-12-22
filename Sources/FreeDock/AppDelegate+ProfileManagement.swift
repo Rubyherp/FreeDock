@@ -66,7 +66,7 @@ extension AppDelegate {
     alert.informativeText =
       profile.docks.isEmpty
       ? "This profile is empty."
-      : "This permanently removes \(profile.docks.count) dock\(profile.docks.count == 1 ? "" : "s") from the profile."
+      : "This permanently removes \(profile.docks.count) \("dock".pluralised(profile.docks.count)) from the profile."
     alert.addButton(withTitle: "Cancel")
     let deleteButton = alert.addButton(withTitle: "Delete")
     deleteButton.hasDestructiveAction = true

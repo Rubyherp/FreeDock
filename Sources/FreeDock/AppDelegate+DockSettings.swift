@@ -23,7 +23,7 @@ extension AppDelegate {
     guard !loadResult.apps.isEmpty else {
       let unavailableDetail =
         loadResult.unavailableCount > 0
-        ? " \(loadResult.unavailableCount) pinned app\(loadResult.unavailableCount == 1 ? " is" : "s are") no longer available."
+        ? " \(loadResult.unavailableCount) pinned \("app".pluralised(loadResult.unavailableCount)) \("is".agreeing(loadResult.unavailableCount, plural: "are")) no longer available."
         : ""
       showSystemDockImportNotice(
         title: "No Apps Found",
@@ -41,7 +41,7 @@ extension AppDelegate {
     guard !plan.items.isEmpty else {
       let unavailableDetail =
         loadResult.unavailableCount > 0
-        ? " \(loadResult.unavailableCount) unavailable app\(loadResult.unavailableCount == 1 ? " was" : "s were") skipped."
+        ? " \(loadResult.unavailableCount) unavailable \("app".pluralised(loadResult.unavailableCount)) \("was".agreeing(loadResult.unavailableCount, plural: "were")) skipped."
         : ""
       showSystemDockImportNotice(
         title: "Already Up to Date",
@@ -54,16 +54,16 @@ extension AppDelegate {
     let count = plan.items.count
     let alert = NSAlert()
     alert.icon = NSApp.applicationIconImage
-    alert.messageText = "Import \(count) app\(count == 1 ? "" : "s") into “\(dock.name)”?"
+    alert.messageText = "Import \(count) \("app".pluralised(count)) into “\(dock.name)”?"
     var details =
       "The apps will be added after the dock’s existing items. Nothing will be replaced, and the macOS Dock will not be changed."
     if plan.skippedCount > 0 {
       details +=
-        " \(plan.skippedCount) app\(plan.skippedCount == 1 ? " was" : "s were") skipped because \(plan.skippedCount == 1 ? "it is" : "they are") already present."
+        " \(plan.skippedCount) \("app".pluralised(plan.skippedCount)) \("was".agreeing(plan.skippedCount, plural: "were")) skipped because \("it is".agreeing(plan.skippedCount, plural: "they are")) already present."
     }
     if loadResult.unavailableCount > 0 {
       details +=
-        " \(loadResult.unavailableCount) unavailable app\(loadResult.unavailableCount == 1 ? " was" : "s were") skipped."
+        " \(loadResult.unavailableCount) unavailable \("app".pluralised(loadResult.unavailableCount)) \("was".agreeing(loadResult.unavailableCount, plural: "were")) skipped."
     }
     alert.informativeText = details
     alert.addButton(withTitle: "Cancel")
@@ -79,14 +79,14 @@ extension AppDelegate {
     configManager.save()
     refreshPreferencesSnapshot()
 
-    var resultMessage = "Added \(count) app\(count == 1 ? "" : "s") to “\(dock.name)”."
+    var resultMessage = "Added \(count) \("app".pluralised(count)) to “\(dock.name)”."
     if plan.skippedCount > 0 {
       resultMessage +=
-        " \(plan.skippedCount) app\(plan.skippedCount == 1 ? " was" : "s were") already present."
+        " \(plan.skippedCount) \("app".pluralised(plan.skippedCount)) \("was".agreeing(plan.skippedCount, plural: "were")) already present."
     }
     if loadResult.unavailableCount > 0 {
       resultMessage +=
-        " \(loadResult.unavailableCount) unavailable app\(loadResult.unavailableCount == 1 ? " was" : "s were") skipped."
+        " \(loadResult.unavailableCount) unavailable \("app".pluralised(loadResult.unavailableCount)) \("was".agreeing(loadResult.unavailableCount, plural: "were")) skipped."
     }
     let completedMessage = resultMessage
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
@@ -137,7 +137,7 @@ extension AppDelegate {
     alert.icon = NSApp.applicationIconImage
     alert.messageText = "Copy “\(source.name)” settings?"
     alert.informativeText =
-      "This replaces the visible settings on \(targetIDs.count) other dock\(targetIDs.count == 1 ? "" : "s") in the current profile. Dock names, pinned items, and saved positions will stay unchanged."
+      "This replaces the visible settings on \(targetIDs.count) other \("dock".pluralised(targetIDs.count)) in the current profile. Dock names, pinned items, and saved positions will stay unchanged."
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Copy")
     guard alert.runModal() == .alertSecondButtonReturn else { return }

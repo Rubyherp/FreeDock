@@ -55,7 +55,7 @@ extension AppDelegate {
     alert.alertStyle = .warning
     alert.messageText = "Replace the current FreeDock configuration?"
     alert.informativeText =
-      "This file contains \(profileCount) profile\(profileCount == 1 ? "" : "s") and \(dockCount) dock\(dockCount == 1 ? "" : "s"). Your current configuration will be kept in freedock.json.bak."
+      "This file contains \(profileCount) \("profile".pluralised(profileCount)) and \(dockCount) \("dock".pluralised(dockCount)). Your current configuration will be kept in freedock.json.bak."
     alert.addButton(withTitle: "Cancel")
     let importButton = alert.addButton(withTitle: "Import")
     importButton.hasDestructiveAction = true
