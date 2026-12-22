@@ -15,19 +15,20 @@ make run
 
 ```bash
 make lint   # swift format lint --recursive --strict Sources Tests
-make ci     # lint + swift test
+make ci     # lint + whitespace + test
 ```
 
 ## What CI checks
 
 Every pull request runs two required checks — `Lint` and `Test` — and `main`
 cannot be pushed to directly, force-pushed, or deleted (see
-[`main protection`](ruleset-main.json)). `Package` additionally builds and
+[`main protection`](.github/ruleset-main.json)). A PR also runs an advisory
+`Intel build` job on `macos-15-intel`, and the `Test` job uploads a coverage
+report artifact (neither is required). `Package` additionally builds and
 validates the universal app bundle, but only on `main` and on `v*` tags, because
-that build is the slowest step and a pull request does not need a release
-artifact.
+that build is the slowest step and a pull request does not need a release artifact.
 
-The suite is fast (368 tests, well under a second). If it feels slow, the build
+The suite is fast (378 tests, well under a second). If it feels slow, the build
 is the cost, not the tests.
 
 ## Pull Request Guidelines

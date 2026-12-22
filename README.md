@@ -104,6 +104,8 @@ Use `make bundle` to build without launching. [Build commands and signing detail
 3. Open **Settings…** to adjust appearance and behavior, or create a profile for another activity.
 4. Choose **Lock Dock Positions** from the menu bar when your layout feels right.
 
+> On first launch FreeDock creates a starter dock with a few common apps already in it; edit it, add another with **New Dock**, or delete it — nothing is locked.
+
 The welcome guide opens on first launch. Reopen it any time with **Welcome to FreeDock…** in the menu bar.
 
 ## Permissions and privacy
@@ -115,7 +117,7 @@ The launcher works without optional macOS permissions. Enable these in **Setting
 | Accessibility | Discovering and focusing application windows |
 | Screen Recording | Live window thumbnails; title and app-icon cards work without it |
 
-Window discovery and thumbnails stay on your Mac; thumbnails are cached in memory and never saved to disk. Recent Files tracks documents opened through FreeDock, keeps 50 by default (up to 100), and can be cleared. The app has no networking code, analytics, telemetry, ads, accounts or paywalls.
+Window discovery and thumbnails stay on your Mac; thumbnails are cached in memory and never saved to disk. Recent Files tracks documents opened through FreeDock, keeps the 50 most recent, and can be cleared. The app has no networking code, analytics, telemetry, ads, accounts or paywalls.
 
 Local builds are ad-hoc signed, so rebuilding may require granting window permissions again. [Configuration, recovery and signing →](docs/USAGE.md)
 
@@ -127,7 +129,7 @@ FreeDock is actively developed in SwiftUI and AppKit, with no third-party depend
 - [Read the user guide](docs/USAGE.md) · [Roadmap](docs/ROADMAP.md) · [Performance notes](docs/PERFORMANCE.md)
 - [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Report a security issue privately](SECURITY.md)
 
-Before opening a code PR, run `make ci` (Swift formatting checks and tests). See [Contributing](CONTRIBUTING.md) for the full CI requirements.
+Before opening a code PR, run `make ci` (Swift formatting, whitespace checks and tests). See [Contributing](CONTRIBUTING.md) for the full CI requirements.
 
 ## Support FreeDock
 
