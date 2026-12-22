@@ -100,10 +100,7 @@ struct AppConfig: Codable, Sendable {
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     recentFiles = RecentFileHistoryPlanner.normalized(
-      (try? container.decode(
-        [RecentFileRecord].self,
-        forKey: .recentFiles
-      )) ?? [],
+      container.tolerantArray(RecentFileRecord.self, forKey: .recentFiles),
       limit: RecentFileHistoryPlanner.maximumLimit
     )
     globalShortcuts =
@@ -112,10 +109,7 @@ struct AppConfig: Codable, Sendable {
         forKey: .globalShortcuts
       )) ?? GlobalShortcutSettings()
     recentApplications = RecentApplicationHistoryPlanner.normalized(
-      (try? container.decode(
-        [RecentApplicationRecord].self,
-        forKey: .recentApplications
-      )) ?? []
+      container.tolerantArray(RecentApplicationRecord.self, forKey: .recentApplications)
     )
     themes = container.tolerantArray(DockTheme.self, forKey: .themes)
     lockPositions = (try? container.decode(Bool.self, forKey: .lockPositions)) ?? false

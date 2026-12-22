@@ -122,6 +122,26 @@ struct ConfigDurabilityTests {
     #expect(dock.items.count == 2)
   }
 
+  @Test("A malformed recent-file record costs only that record")
+  func malformedRecentFileIsSkipped() throws {
+    var config = AppConfig(docks: [DockConfig(name: "Work")])
+    config.recentFiles = [
+      RecentFileRecord(path: "/tmp/a.txt", displayName: "a.txt", lastOpenedAt: Date()),
+      RecentFileRecord(path: "/tmp/b.txt", displayName: "b.txt", lastOpenedAt: Date()),
+    ]
+    var root = try #require(
+      try JSONSerialization.jsonObject(with: ConfigFileCodec.encode(config))
+        as? [String: Any])
+    var recent = try #require(root["recentFiles"] as? [Any])
+    recent.insert("garbage", at: 1)
+    root["recentFiles"] = recent
+
+    let decoded = try ConfigFileCodec.decode(
+      try JSONSerialization.data(withJSONObject: root))
+
+    #expect(decoded.recentFiles.count == 2)
+  }
+
   @Test("A malformed profile is skipped and the remaining profiles survive")
   func malformedProfileIsSkipped() throws {
     let data = try mutateJSON(try sampleData()) { root in
