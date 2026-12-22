@@ -29,16 +29,9 @@ struct AppInfoCacheTests {
     return bundle
   }
 
-  private func scratchDirectory() throws -> URL {
-    let url = FileManager.default.temporaryDirectory
-      .appendingPathComponent("fd-appinfo-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-  }
-
   @Test("A missing app does not poison the path for a later lookup")
   func failedLookupIsNotMemoised() throws {
-    let directory = try scratchDirectory()
+    let directory = try makeTemporaryDirectory("appinfo")
     defer { try? FileManager.default.removeItem(at: directory) }
     let path = directory.appendingPathComponent("Late.app").path
 
@@ -52,7 +45,7 @@ struct AppInfoCacheTests {
 
   @Test("A successful lookup is still memoised")
   func successfulLookupIsMemoised() throws {
-    let directory = try scratchDirectory()
+    let directory = try makeTemporaryDirectory("appinfo")
     defer { try? FileManager.default.removeItem(at: directory) }
     let bundle = try makeBundle(at: directory, name: "Stable", bundleID: "com.example.stable")
     let path = bundle.path
