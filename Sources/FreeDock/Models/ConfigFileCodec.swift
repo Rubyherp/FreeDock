@@ -31,24 +31,21 @@ enum ConfigFileCodecError: LocalizedError, Equatable {
 }
 
 enum ConfigFileCodec {
-  static let maximumByteCount = 5 * 1_024 * 1_024
+  static let maximumByteCount = CodecSupport.maximumByteCount
 
   private struct Header: Decodable {
     let formatVersion: Int?
   }
 
   static func encode(_ config: AppConfig) throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    return try encoder.encode(config)
+    try CodecSupport.encoder().encode(config)
   }
 
   static func decode(_ data: Data) throws -> AppConfig {
-    guard !data.isEmpty else {
-      throw ConfigFileCodecError.emptyFile
-    }
-    guard data.count <= maximumByteCount else {
-      throw ConfigFileCodecError.fileTooLarge
+    do {
+      try CodecSupport.validateSize(data)
+    } catch let violation as CodecSupport.SizeViolation {
+      throw ConfigFileCodecError(violation)
     }
 
     let decoder = JSONDecoder()
@@ -61,22 +58,33 @@ enum ConfigFileCodec {
 
     let config = try decoder.decode(AppConfig.self, from: data)
     let profileIDs = config.profiles.map(\.id)
-    guard Set(profileIDs).count == profileIDs.count else {
+    guard CodecSupport.unique(profileIDs) else {
       throw ConfigFileCodecError.duplicateProfile
     }
 
     let dockIDs = config.profiles.flatMap { $0.docks.map(\.id) }
-    guard Set(dockIDs).count == dockIDs.count else {
+    guard CodecSupport.unique(dockIDs) else {
       throw ConfigFileCodecError.duplicateDock
     }
     let itemIDs = config.profiles.flatMap { $0.docks.flatMap { $0.items.map(\.id) } }
-    guard Set(itemIDs).count == itemIDs.count else {
+    guard CodecSupport.unique(itemIDs) else {
       throw ConfigFileCodecError.duplicateItem
     }
     let themeIDs = config.themes.map(\.id)
-    guard Set(themeIDs).count == themeIDs.count else {
+    guard CodecSupport.unique(themeIDs) else {
       throw ConfigFileCodecError.duplicateTheme
     }
     return config
+  }
+}
+
+extension ConfigFileCodecError {
+  init(_ violation: CodecSupport.SizeViolation) {
+    switch violation {
+    case .emptyFile:
+      self = .emptyFile
+    case .fileTooLarge:
+      self = .fileTooLarge
+    }
   }
 }
