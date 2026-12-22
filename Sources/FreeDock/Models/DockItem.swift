@@ -420,6 +420,31 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
 }
 
 extension DockItem {
+  /// The fields that determine a rendered presentation. Item identity is
+  /// deliberately excluded: two items that render identically should share a
+  /// cached presentation even if one was re-created.
+  struct RenderKey: Hashable, Sendable {
+    let kind: DockItemKind
+    let path: String
+    let label: String?
+    let folderOptions: FolderStackOptions?
+    let smartStackSource: SmartStackSource?
+    let customIconData: Data?
+
+    init(_ item: DockItem) {
+      kind = item.kind
+      path = item.path
+      label = item.label
+      folderOptions = item.folderOptions
+      smartStackSource = item.smartStackSource
+      customIconData = item.customIconData
+    }
+  }
+
+  var renderKey: RenderKey {
+    RenderKey(self)
+  }
+
   /// The display-label rule shared by item creation, presentation and Quick
   /// Launch: a non-empty user label wins; otherwise the supplied file-system
   /// name, with the `.app` extension removed for applications.

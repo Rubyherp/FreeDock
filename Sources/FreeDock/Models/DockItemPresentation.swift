@@ -22,23 +22,11 @@ struct DockItemPresentation {
 
     static func == (lhs: Key, rhs: Key) -> Bool {
       lhs.trashIsEmpty == rhs.trashIsEmpty
-        && lhs.item.kind == rhs.item.kind
-        && lhs.item.path == rhs.item.path
-        && lhs.item.label == rhs.item.label
-        && lhs.item.folderOptions == rhs.item.folderOptions
-        && lhs.item.smartStackSource == rhs.item.smartStackSource
-        && lhs.item.customIconData == rhs.item.customIconData
+        && lhs.item.renderKey == rhs.item.renderKey
     }
 
-    /// Identity is deliberately excluded: two items that render identically
-    /// should share a cached presentation even if one was re-created.
     func hash(into hasher: inout Hasher) {
-      hasher.combine(item.kind)
-      hasher.combine(item.path)
-      hasher.combine(item.label)
-      hasher.combine(item.folderOptions)
-      hasher.combine(item.smartStackSource)
-      hasher.combine(item.customIconData)
+      hasher.combine(item.renderKey)
       hasher.combine(trashIsEmpty)
     }
   }
