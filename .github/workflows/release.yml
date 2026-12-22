@@ -116,26 +116,7 @@ jobs:
         run: ./scripts/build.sh --release --version "$VERSION" --build "$BUILD"
 
       - name: Verify bundle
-        run: |
-          set -euo pipefail
-          APP="build/FreeDock.app"
-          PLIST="$APP/Contents/Info.plist"
-          BIN="$APP/Contents/MacOS/FreeDock"
-          test -d "$APP"
-          plutil -lint "$PLIST"
-          codesign --verify --deep --strict "$APP"
-          lipo "$BIN" -verify_arch arm64
-          lipo "$BIN" -verify_arch x86_64
-          BUILT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
-          if [ "$BUILT_VERSION" != "$VERSION" ]; then
-            echo "::error::Bundle CFBundleShortVersionString '$BUILT_VERSION' does not match resolved version '$VERSION'."
-            exit 1
-          fi
-          BUILT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
-          if [ "$BUILT_BUILD" != "$BUILD" ]; then
-            echo "::error::Bundle CFBundleVersion '$BUILT_BUILD' does not match build number '$BUILD'."
-            exit 1
-          fi
+        run: ./scripts/verify_bundle.sh build/FreeDock.app "$VERSION" "$BUILD"
 
       - name: Import Developer ID certificate
         if: env.HAS_SIGNING_CERT == 'true'
