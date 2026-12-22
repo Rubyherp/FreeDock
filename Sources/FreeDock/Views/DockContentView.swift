@@ -90,10 +90,6 @@ struct DockContentView: View {
     quickLaunchSelection.selectedItemID
   }
 
-  var selectedQuickLaunchResult: QuickLaunchSearchResult? {
-    quickLaunchSelection.selectedResult(in: quickLaunchResults)
-  }
-
   /// Everything a single dock cell needs from the current Quick Launch pass,
   /// derived once per body pass.
   ///
