@@ -89,7 +89,6 @@ struct PreferencesCatalogTests {
         "Export current profile",
         "Import profile",
         "Manage saved themes",
-        "Quick Launch searches all docks",
         "Save current appearance theme",
         "Saved themes",
         "Switch profiles",

@@ -97,8 +97,8 @@ enum PreferencesCatalog {
       "Copy to other docks", in: .behavior, scope: .profile,
       keywords: "apply duplicate settings other docks"),
     .init(
-      "Quick Launch searches all docks", in: .behavior, scope: .profile,
-      keywords: "quick launch search scope profile"),
+      "Quick Launch searches all docks", in: .behavior,
+      keywords: "quick launch search scope docks"),
 
     // General
     .init("Launch at login", in: .general, keywords: "startup login start automatically"),
