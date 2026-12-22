@@ -152,30 +152,13 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
   }
 
   func duplicated(name: String, position: CGPoint) -> DockConfig {
-    DockConfig(
-      name: name,
-      position: position,
-      displayPlacement: displayPlacement,
-      orientation: orientation,
-      iconSize: iconSize,
-      items: items.map { $0.duplicated() },
-      autoHideWhenDocked: autoHideWhenDocked,
-      magnificationEnabled: magnificationEnabled,
-      magnification: magnification,
-      itemSpacing: itemSpacing,
-      appearance: appearance,
-      surfaceOpacity: surfaceOpacity,
-      blurStyle: blurStyle,
-      cornerRadius: cornerRadius,
-      shadowStrength: shadowStrength,
-      showRunningIndicators: showRunningIndicators,
-      showDynamicApplications: showDynamicApplications,
-      dynamicApplicationLimit: dynamicApplicationLimit,
-      autoHideDelay: autoHideDelay,
-      revealDelay: revealDelay,
-      hideInFullscreen: hideInFullscreen,
-      quickLaunchAllDocks: quickLaunchAllDocks
-    )
+    var copy = self
+    copy.id = UUID()
+    copy.name = name
+    copy.position = position
+    copy.items = items.map { $0.duplicated() }
+    copy.normalizeDisplayPlacementEdge()
+    return copy
   }
 
   private enum CodingKeys: String, CodingKey {
