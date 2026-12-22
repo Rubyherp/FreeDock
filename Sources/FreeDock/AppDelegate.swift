@@ -482,7 +482,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let plan = DockItemPlanner.planAdding(urls: urls, to: dock.items)
         replaceDockItems(plan.items, for: dockID)
-      } catch { showConfigurationFileError(title: "Couldn’t Import Dock Folders", error: error) }
+      } catch { showFileOperationError(title: "Couldn’t Import Dock Folders", error: error) }
     case .replaceItems(let dockID, let items):
       if let previous = configManager.config.docks.first(where: { $0.id == dockID })?.items {
         if Set(previous.map(\.id)).isSubset(of: Set(items.map(\.id))) {

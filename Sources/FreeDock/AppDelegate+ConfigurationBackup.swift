@@ -6,42 +6,28 @@ import UniformTypeIdentifiers
 extension AppDelegate {
   func exportConfiguration() {
     saveAllPositions()
-
-    let panel = NSSavePanel()
-    panel.title = "Export FreeDock Configuration"
-    panel.prompt = "Export"
-    panel.nameFieldStringValue = "FreeDock Configuration.json"
-    panel.allowedContentTypes = [.json]
-    panel.canCreateDirectories = true
-
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-
-    do {
-      let data = try ConfigFileCodec.encode(configManager.config.portableForExport)
-      try data.write(to: url, options: .atomic)
-    } catch {
-      showConfigurationFileError(
-        title: "Couldn’t Export Configuration",
-        error: error
-      )
+    runJSONExport(
+      title: "Export FreeDock Configuration",
+      defaultName: "FreeDock Configuration.json",
+      failureTitle: "Couldn’t Export Configuration"
+    ) {
+      try ConfigFileCodec.encode(configManager.config.portableForExport)
     }
   }
 
   func importConfiguration() {
-    let panel = NSOpenPanel()
-    panel.title = "Import FreeDock Configuration"
-    panel.prompt = "Choose"
-    panel.allowedContentTypes = [.json]
-    panel.allowsMultipleSelection = false
-    panel.canChooseDirectories = false
-
-    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard
+      let url = chooseJSONFile(
+        title: "Import FreeDock Configuration",
+        prompt: "Choose"
+      )
+    else { return }
 
     let imported: AppConfig
     do {
       imported = try ConfigFileCodec.decode(Data(contentsOf: url))
     } catch {
-      showConfigurationFileError(
+      showFileOperationError(
         title: "Couldn’t Import Configuration",
         error: error
       )
@@ -133,47 +119,34 @@ extension AppDelegate {
       })
     else { return }
 
-    let panel = NSSavePanel()
-    panel.title = "Export FreeDock Profile"
-    panel.prompt = "Export"
-    panel.nameFieldStringValue = "\(profile.name) FreeDock Profile.json"
-    panel.allowedContentTypes = [.json]
-    panel.canCreateDirectories = true
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-
-    do {
+    runJSONExport(
+      title: "Export FreeDock Profile",
+      defaultName: "\(profile.name) FreeDock Profile.json",
+      failureTitle: "Couldn’t Export Profile"
+    ) {
       let archive = DockProfileArchive(
         profile: profile,
         shortcut: configManager.config.globalShortcuts.shortcut(
           forProfile: profile.id
         )
       )
-      try ProfileFileCodec.encode(archive).write(
-        to: url,
-        options: .atomic
-      )
-    } catch {
-      showConfigurationFileError(
-        title: "Couldn’t Export Profile",
-        error: error
-      )
+      return try ProfileFileCodec.encode(archive)
     }
   }
 
   func importProfile() {
-    let panel = NSOpenPanel()
-    panel.title = "Import FreeDock Profile"
-    panel.prompt = "Import"
-    panel.allowedContentTypes = [.json]
-    panel.allowsMultipleSelection = false
-    panel.canChooseDirectories = false
-    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard
+      let url = chooseJSONFile(
+        title: "Import FreeDock Profile",
+        prompt: "Import"
+      )
+    else { return }
 
     let archive: DockProfileArchive
     do {
       archive = try ProfileFileCodec.decode(Data(contentsOf: url))
     } catch {
-      showConfigurationFileError(
+      showFileOperationError(
         title: "Couldn’t Import Profile",
         error: error
       )
@@ -235,7 +208,40 @@ extension AppDelegate {
     return "\(base) \(number)"
   }
 
-  func showConfigurationFileError(title: String, error: Error) {
+  func runJSONExport(
+    title: String,
+    defaultName: String,
+    failureTitle: String,
+    data: () throws -> Data
+  ) {
+    let panel = NSSavePanel()
+    panel.title = title
+    panel.prompt = "Export"
+    panel.nameFieldStringValue = defaultName
+    panel.allowedContentTypes = [.json]
+    panel.canCreateDirectories = true
+
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+
+    do {
+      try data().write(to: url, options: .atomic)
+    } catch {
+      showFileOperationError(title: failureTitle, error: error)
+    }
+  }
+
+  func chooseJSONFile(title: String, prompt: String) -> URL? {
+    let panel = NSOpenPanel()
+    panel.title = title
+    panel.prompt = prompt
+    panel.allowedContentTypes = [.json]
+    panel.allowsMultipleSelection = false
+    panel.canChooseDirectories = false
+    guard panel.runModal() == .OK, let url = panel.url else { return nil }
+    return url
+  }
+
+  func showFileOperationError(title: String, error: Error) {
     presentNotice(
       title: title, message: error.localizedDescription, style: .warning)
   }
