@@ -45,10 +45,12 @@ struct GlobalShortcutTests {
     let decoded = try JSONDecoder().decode(AppConfig.self, from: data)
     #expect(decoded.globalShortcuts.showHideDocks == .defaultShowHide)
     #expect(decoded.globalShortcuts.quickLaunch == .defaultQuickLaunch)
+    let defaultProfileShortcut = try #require(
+      GlobalShortcutSettings.defaultProfileShortcuts.first)
     #expect(
       decoded.globalShortcuts.shortcut(
         forProfile: decoded.activeProfileID
-      ) == GlobalShortcutSettings.defaultProfileShortcuts[0])
+      ) == defaultProfileShortcut)
   }
 
   @Test("Duplicate and modifierless shortcuts are rejected")
@@ -102,16 +104,18 @@ struct GlobalShortcutTests {
   }
 
   @Test("New profiles receive the next unused default shortcut")
-  func newProfileDefault() {
+  func newProfileDefault() throws {
     let first = DockProfile(name: "First")
     let second = DockProfile(name: "Second")
     var settings = GlobalShortcutSettings()
     settings.reconcileProfiles([first])
     settings.reconcileProfiles([first, second])
 
+    let firstDefault = try #require(
+      GlobalShortcutSettings.defaultProfileShortcuts.first)
     #expect(
       settings.shortcut(forProfile: first.id)
-        == GlobalShortcutSettings.defaultProfileShortcuts[0])
+        == firstDefault)
     #expect(
       settings.shortcut(forProfile: second.id)
         == GlobalShortcutSettings.defaultProfileShortcuts[1])
