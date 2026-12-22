@@ -263,11 +263,10 @@ final class DockApplicationWindowController {
       )
       // The app was activated, but the caller asked for this window: reporting
       // `.accepted` when the exact focus failed hid cross-Space misses.
-      let exactFocus = await nativeStore.focusCaptureWindow(
+      return await nativeStore.focusCaptureWindow(
         application: descriptor,
         captureWindow: capture
       )
-      return exactFocus.focusResult
     }
 
     if record.application.isHidden,
@@ -281,7 +280,7 @@ final class DockApplicationWindowController {
       applicationInstanceID: instanceID
     )
     guard preparation == .accepted else {
-      return preparation.focusResult
+      return preparation
     }
     guard isCurrent(record) else {
       await discard(instanceID: instanceID)
@@ -292,11 +291,10 @@ final class DockApplicationWindowController {
       return .activationRejected
     }
 
-    let raiseResult = await nativeStore.raise(
+    return await nativeStore.raise(
       windowID: windowID,
       applicationInstanceID: instanceID
     )
-    return raiseResult.focusResult
   }
 
   func reset() {
@@ -451,24 +449,6 @@ private struct DockApplicationInstanceDescriptor: Sendable {
 private struct DockNativeWindowQueryResult: Sendable {
   let status: DockApplicationWindowQueryStatus
   let candidates: [DockApplicationWindowCandidate]
-}
-
-private enum DockNativeWindowOperationResult: Equatable, Sendable {
-  case accepted
-  case permissionRequired
-  case staleWindow
-  case temporarilyUnavailable
-  case unsupported
-
-  var focusResult: DockApplicationWindowFocusResult {
-    switch self {
-    case .accepted: return .accepted
-    case .permissionRequired: return .permissionRequired
-    case .staleWindow: return .staleWindow
-    case .temporarilyUnavailable: return .temporarilyUnavailable
-    case .unsupported: return .unsupported
-    }
-  }
 }
 
 /// Serialises the Accessibility window walk away from the main actor.
@@ -799,7 +779,7 @@ private actor DockApplicationWindowNativeStore {
   func focusCaptureWindow(
     application: DockApplicationInstanceDescriptor,
     captureWindow: DockWindowServerWindow
-  ) -> DockNativeWindowOperationResult {
+  ) -> DockApplicationWindowFocusResult {
     let refreshed = query(
       applications: [application],
       replacingOtherApplications: false
@@ -839,7 +819,7 @@ private actor DockApplicationWindowNativeStore {
   func prepareFocus(
     windowID: UUID,
     applicationInstanceID: UUID
-  ) -> DockNativeWindowOperationResult {
+  ) -> DockApplicationWindowFocusResult {
     guard AXIsProcessTrusted() else {
       return .permissionRequired
     }
@@ -903,7 +883,7 @@ private actor DockApplicationWindowNativeStore {
   func raise(
     windowID: UUID,
     applicationInstanceID: UUID
-  ) -> DockNativeWindowOperationResult {
+  ) -> DockApplicationWindowFocusResult {
     guard AXIsProcessTrusted() else {
       return .permissionRequired
     }
@@ -1041,7 +1021,7 @@ private actor DockApplicationWindowNativeStore {
 
   private func operationResult(
     for error: AXError
-  ) -> DockNativeWindowOperationResult {
+  ) -> DockApplicationWindowFocusResult {
     switch error {
     case .success:
       return .accepted
