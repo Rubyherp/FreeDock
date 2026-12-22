@@ -26,32 +26,37 @@ struct ConfigDurabilityTests {
 
   /// Applies `body` to the parsed JSON tree and re-serialises it, so tests can
   /// inject entries a `Codable` model would never produce.
-  private func mutateJSON(_ data: Data, _ body: (inout Any) -> Void) throws -> Data {
-    var root = try JSONSerialization.jsonObject(with: data)
-    body(&root)
+  private func mutateJSON(
+    _ data: Data, _ body: (inout [String: Any]) throws -> Void
+  ) throws -> Data {
+    var root = try #require(
+      try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    try body(&root)
     return try JSONSerialization.data(withJSONObject: root)
   }
 
   /// Edits the first profile's `docks` array with values of any JSON shape.
-  private func withRawDocks(_ root: inout Any, _ body: (inout [Any]) -> Void) {
-    var object = root as! [String: Any]
-    var profiles = object["profiles"] as! [Any]
-    var profile = profiles[0] as! [String: Any]
-    var docks = profile["docks"] as! [Any]
-    body(&docks)
+  private func withRawDocks(
+    _ root: inout [String: Any], _ body: (inout [Any]) throws -> Void
+  ) throws {
+    var profiles = try #require(root["profiles"] as? [Any])
+    var profile = try #require(profiles.first as? [String: Any])
+    var docks = try #require(profile["docks"] as? [Any])
+    try body(&docks)
     profile["docks"] = docks
-    profiles[0] = profile
-    object["profiles"] = profiles
-    root = object
+    profiles[profiles.startIndex] = profile
+    root["profiles"] = profiles
   }
 
   /// Edits the first dock's `items` array inside `docks`.
-  private func withRawItems(_ docks: inout [Any], _ body: (inout [Any]) -> Void) {
-    var dock = docks[0] as! [String: Any]
-    var items = dock["items"] as! [Any]
-    body(&items)
+  private func withRawItems(
+    _ docks: inout [Any], _ body: (inout [Any]) throws -> Void
+  ) throws {
+    var dock = try #require(docks.first as? [String: Any])
+    var items = try #require(dock["items"] as? [Any])
+    try body(&items)
     dock["items"] = items
-    docks[0] = dock
+    docks[docks.startIndex] = dock
   }
 
   private func corruptCopies(in directory: URL) throws -> [URL] {
@@ -71,8 +76,8 @@ struct ConfigDurabilityTests {
   @Test("A malformed item is skipped and its neighbours survive")
   func malformedItemIsSkipped() throws {
     let data = try mutateJSON(try sampleData()) { root in
-      withRawDocks(&root) { docks in
-        withRawItems(&docks) { items in
+      try withRawDocks(&root) { docks in
+        try withRawItems(&docks) { items in
           items.insert("garbage", at: 1)
         }
       }
@@ -89,11 +94,11 @@ struct ConfigDurabilityTests {
   @Test("A malformed item identifier falls back to a fresh UUID")
   func malformedIdentifierFallsBack() throws {
     let data = try mutateJSON(try sampleData()) { root in
-      withRawDocks(&root) { docks in
-        withRawItems(&docks) { items in
-          var item = items[0] as! [String: Any]
+      try withRawDocks(&root) { docks in
+        try withRawItems(&docks) { items in
+          var item = try #require(items.first as? [String: Any])
           item["id"] = "not-a-uuid"
-          items[0] = item
+          items[items.startIndex] = item
         }
       }
     }
@@ -109,7 +114,7 @@ struct ConfigDurabilityTests {
   @Test("A malformed dock is skipped and the remaining docks survive")
   func malformedDockIsSkipped() throws {
     let data = try mutateJSON(try sampleData()) { root in
-      withRawDocks(&root) { docks in
+      try withRawDocks(&root) { docks in
         docks.append("garbage")
       }
     }
@@ -145,11 +150,9 @@ struct ConfigDurabilityTests {
   @Test("A malformed profile is skipped and the remaining profiles survive")
   func malformedProfileIsSkipped() throws {
     let data = try mutateJSON(try sampleData()) { root in
-      var object = root as! [String: Any]
-      var profiles = object["profiles"] as! [Any]
+      var profiles = try #require(root["profiles"] as? [Any])
       profiles.append("garbage")
-      object["profiles"] = profiles
-      root = object
+      root["profiles"] = profiles
     }
 
     let config = try ConfigFileCodec.decode(data)
@@ -162,13 +165,11 @@ struct ConfigDurabilityTests {
   @Test("A malformed automation rule is skipped and the profile survives")
   func malformedAutomationRuleIsSkipped() throws {
     let data = try mutateJSON(try sampleData()) { root in
-      var object = root as! [String: Any]
-      var profiles = object["profiles"] as! [Any]
-      var profile = profiles[0] as! [String: Any]
+      var profiles = try #require(root["profiles"] as? [Any])
+      var profile = try #require(profiles.first as? [String: Any])
       profile["automationRules"] = ["garbage"]
-      profiles[0] = profile
-      object["profiles"] = profiles
-      root = object
+      profiles[profiles.startIndex] = profile
+      root["profiles"] = profiles
     }
 
     let config = try ConfigFileCodec.decode(data)
@@ -220,8 +221,8 @@ struct ConfigDurabilityTests {
     defer { try? FileManager.default.removeItem(at: directory) }
     let path = directory.appendingPathComponent("freedock.json")
     let damaged = try mutateJSON(try sampleData()) { root in
-      withRawDocks(&root) { docks in
-        withRawItems(&docks) { items in
+      try withRawDocks(&root) { docks in
+        try withRawItems(&docks) { items in
           items.insert("garbage", at: 0)
         }
       }
