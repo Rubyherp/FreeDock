@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Build, package and attest, but skip publishing the release
+        description: Build, package and attest without publishing; publishing happens only on a v* tag push
         type: boolean
         default: true
       version:
