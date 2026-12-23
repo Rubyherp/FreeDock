@@ -30,19 +30,8 @@ extension DockContentView {
     guard !relevant.isEmpty else { return false }
 
     let operationID = beginExternalFileDropOperation()
-    loadFileDropProviders(relevant) { result in
-      guard
-        externalFileDropClaimState.activeOperationID
-          == operationID
-      else {
-        return
-      }
-      if result.failedInputIndices.isEmpty {
-        addDroppedItems(result.urls)
-      } else {
-        NSSound.beep()
-      }
-      finishExternalFileDropOperation(operationID)
+    loadDroppedURLs(relevant, operationID: operationID) { urls in
+      addDroppedItems(urls)
     }
     return true
   }
@@ -80,7 +69,25 @@ extension DockContentView {
       return true
     }
 
-    loadFileDropProviders(relevant) { result in
+    loadDroppedURLs(relevant, operationID: operationID) { urls in
+      performApplicationFileDrop(
+        urls,
+        onto: item
+      )
+    }
+    return true
+  }
+
+  /// Loads the providers for a claimed drop operation and runs `onSuccess`
+  /// with the resolved URLs when every provider loaded. A stale operation is
+  /// ignored; a partially failed load beeps, and either way the claimed
+  /// operation is finished afterwards.
+  func loadDroppedURLs(
+    _ providers: [NSItemProvider],
+    operationID: UUID,
+    onSuccess: @escaping @MainActor ([URL]) -> Void
+  ) {
+    loadFileDropProviders(providers) { result in
       guard
         externalFileDropClaimState.activeOperationID
           == operationID
@@ -88,16 +95,12 @@ extension DockContentView {
         return
       }
       if result.failedInputIndices.isEmpty {
-        performApplicationFileDrop(
-          result.urls,
-          onto: item
-        )
+        onSuccess(result.urls)
       } else {
         NSSound.beep()
       }
       finishExternalFileDropOperation(operationID)
     }
-    return true
   }
 
   func performApplicationFileDrop(
@@ -126,7 +129,7 @@ extension DockContentView {
       }
       return
     }
-    if urls.contains(where: shouldPinAsDockItem) {
+    if urls.contains(where: DockFileDropPreflight.shouldPinAsDockItem) {
       addDroppedItems(urls)
       return
     }
@@ -136,12 +139,6 @@ extension DockContentView {
       return
     }
     _ = actions.onOpenFilesWithApplication(item, urls)
-  }
-
-  func shouldPinAsDockItem(_ url: URL) -> Bool {
-    url.pathExtension.caseInsensitiveCompare("app")
-      == .orderedSame
-      || DockItem.pinnedItem(at: url)?.kind == .application
   }
 
   func loadFileDropProviders(
@@ -258,37 +255,31 @@ extension DockContentView {
       }
 
       applicationFileDropURLs = result.urls
+      let preflightTarget: DockFileDropPreflightTarget
       if let destination = FolderFileTransfer.destination(for: item) {
-        setApplicationFileDropPresentation(
-          FolderFileTransfer.validate(result.urls, destination: destination) ? .open : .rejected,
-          for: item, itemCount: result.urls.count)
-      } else if item.kind == .trash {
-        setApplicationFileDropPresentation(
-          actions.onCanMoveFilesToTrash(result.urls)
-            ? .trash
-            : .rejected,
-          for: item,
-          itemCount: result.urls.count
+        preflightTarget = .folder(
+          acceptsDrop: FolderFileTransfer.validate(result.urls, destination: destination)
         )
-      } else if result.urls.contains(where: shouldPinAsDockItem) {
+      } else if item.kind == .trash {
+        preflightTarget = .trash(
+          acceptsDrop: actions.onCanMoveFilesToTrash(result.urls)
+        )
+      } else if result.urls.contains(where: DockFileDropPreflight.shouldPinAsDockItem) {
         let plan = DockItemPlanner.planAdding(
           urls: result.urls,
           to: displayedItems ?? items
         )
-        setApplicationFileDropPresentation(
-          plan.addedCount > 0 ? .pin : .rejected,
-          for: item,
-          itemCount: result.urls.count
-        )
+        preflightTarget = .pinnedItems(canAdd: plan.addedCount > 0)
       } else {
-        setApplicationFileDropPresentation(
-          actions.onCanOpenFilesWithApplication(item, result.urls)
-            ? .open
-            : .rejected,
-          for: item,
-          itemCount: result.urls.count
+        preflightTarget = .application(
+          canOpen: actions.onCanOpenFilesWithApplication(item, result.urls)
         )
       }
+      setApplicationFileDropPresentation(
+        DockFileDropPreflight.presentation(for: preflightTarget),
+        for: item,
+        itemCount: result.urls.count
+      )
     }
   }
 
@@ -306,26 +297,15 @@ extension DockContentView {
         FileManager.default.displayName(atPath: $0.path)
       }
       ?? "this application"
-    let count = max(1, itemCount)
-    let noun = count == 1 ? "item" : "items"
-    let announcement: String
-    switch presentation {
-    case .checking:
-      return
-    case .open:
-      announcement =
-        item.kind == .folder
-        ? "Move \(count) \(noun) into \(applicationName). Hold Option to copy."
-        : "\(applicationName) can open \(count) \(noun)."
-    case .pin:
-      announcement =
-        "Add \(count) \(noun) to \(state.name)."
-    case .rejected:
-      announcement =
-        "Drop unavailable for \(applicationName)."
-    case .trash:
-      announcement = "Move \(count) \(noun) to Trash."
-    }
+    guard
+      let announcement = DockFileDropPreflight.announcement(
+        for: presentation,
+        applicationName: applicationName,
+        itemKind: item.kind,
+        itemCount: itemCount,
+        dockName: state.name
+      )
+    else { return }
 
     NSAccessibility.post(
       element: panel,
@@ -469,7 +449,7 @@ extension DockContentView {
   func finishExternalFileDragSession() {
     isTargeted = false
     trailingTargeted = false
-    dropPulse = false
+    isDropTargeted = false
     // The per-item binding setter is the only other writer, and SwiftUI withholds
     // `dropExited` when it rebuilds the target mid-drag: without this a cancelled
     // drag leaves the last icon painted as the drop target.

@@ -27,7 +27,9 @@ struct DockContentView: View {
   }
 
   @State var isTargeted = false
-  @State var dropPulse = false
+  /// True while a drag hovers the dock. A steady target is easier to aim at
+  /// than an indefinitely pulsing shelf.
+  @State var isDropTargeted = false
   @State var displayedItems: [DockItem]?
   @State var hoveredItem: UUID?
   @State var pointerLocation: CGPoint?
@@ -168,14 +170,7 @@ struct DockContentView: View {
   }
 
   var chromeColor: Color {
-    switch state.appearance {
-    case .glass:
-      return .primary
-    case .light:
-      return .black
-    case .dark:
-      return .white
-    }
+    state.appearance.foregroundColor
   }
 
   var tracksPointerLocation: Bool {
@@ -253,7 +248,7 @@ struct DockContentView: View {
       }
       .onChange(of: state.iconSize) { _ in hoveredItem = nil }
       .onChange(of: isTargeted) { targeted in
-        updateDropPulse(targeted)
+        isDropTargeted = targeted
         updateExternalFileDropTargeting(targeted)
       }
       .onAppear {
@@ -355,23 +350,7 @@ struct DockContentView: View {
       .background(dockSurface)
       .overlay(dropZoneHighlight)
       .overlay(alignment: .trailing) {
-        if resizableItemCount > 0 && !panel.isPositionLocked {
-          DockResizeHandleRepresentable(
-            panel: panel,
-            orientation: orientation,
-            resizableItemCount: resizableItemCount
-          )
-          .frame(width: DockShelfLayout.resizeHandleThickness)
-          .help("Drag to resize this dock")
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel("Resize \(state.name) dock")
-          .accessibilityValue(
-            "\(Int(iconSize.rounded())) pixel icons"
-          )
-          .accessibilityHint(
-            "Drag horizontally to change icon size."
-          )
-        }
+        resizeHandleOverlay
       }
       .padding(.top, magnificationHeadroom)
     } else {
@@ -384,23 +363,7 @@ struct DockContentView: View {
       .background(dockSurface)
       .overlay(dropZoneHighlight)
       .overlay(alignment: .bottom) {
-        if resizableItemCount > 0 && !panel.isPositionLocked {
-          DockResizeHandleRepresentable(
-            panel: panel,
-            orientation: orientation,
-            resizableItemCount: resizableItemCount
-          )
-          .frame(height: DockShelfLayout.resizeHandleThickness)
-          .help("Drag to resize this dock")
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel("Resize \(state.name) dock")
-          .accessibilityValue(
-            "\(Int(iconSize.rounded())) pixel icons"
-          )
-          .accessibilityHint(
-            "Drag vertically to change icon size."
-          )
-        }
+        resizeHandleOverlay
       }
       .padding(.horizontal, magnificationHeadroom * 0.52)
     }
@@ -426,32 +389,72 @@ struct DockContentView: View {
     )
   }
 
-  @ViewBuilder
   var dockMoveHandle: some View {
-    if orientation == .horizontal {
+    dockHandle(
+      orientation: orientation,
+      horizontalFrame: (width: 16, height: iconSize + 11),
+      verticalFrame: (width: iconSize + 11, height: 16),
+      help: "Drag to move this dock",
+      label: "Move \(state.name) dock",
+      hint: "Drag to reposition the dock on this display."
+    ) {
       DockDragHandleRepresentable(
         panel: panel,
         orientation: orientation
       )
-      .frame(width: 16, height: iconSize + 11)
-      .help("Drag to move this dock")
+    }
+  }
+
+  @ViewBuilder
+  var resizeHandleOverlay: some View {
+    if resizableItemCount > 0 && !panel.isPositionLocked {
+      dockHandle(
+        orientation: orientation,
+        horizontalFrame: (width: DockShelfLayout.resizeHandleThickness, height: nil),
+        verticalFrame: (width: nil, height: DockShelfLayout.resizeHandleThickness),
+        help: "Drag to resize this dock",
+        label: "Resize \(state.name) dock",
+        value: "\(Int(iconSize.rounded())) pixel icons",
+        hint: orientation == .horizontal
+          ? "Drag horizontally to change icon size."
+          : "Drag vertically to change icon size."
+      ) {
+        DockResizeHandleRepresentable(
+          panel: panel,
+          orientation: orientation,
+          resizableItemCount: resizableItemCount
+        )
+      }
+    }
+  }
+
+  /// Shared chrome for the dock's drag handles. Each handle swaps its long
+  /// axis with the dock's orientation and keeps its own help text and
+  /// accessibility description.
+  @ViewBuilder
+  private func dockHandle<Handle: View>(
+    orientation: Orientation,
+    horizontalFrame: (width: CGFloat?, height: CGFloat?),
+    verticalFrame: (width: CGFloat?, height: CGFloat?),
+    help: String,
+    label: String,
+    value: String? = nil,
+    hint: String,
+    @ViewBuilder handle: () -> Handle
+  ) -> some View {
+    let frame = orientation == .horizontal ? horizontalFrame : verticalFrame
+    let chrome = handle()
+      .frame(width: frame.width, height: frame.height)
+      .help(help)
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel("Move \(state.name) dock")
-      .accessibilityHint(
-        "Drag to reposition the dock on this display."
-      )
+      .accessibilityLabel(label)
+    if let value {
+      chrome
+        .accessibilityValue(value)
+        .accessibilityHint(hint)
     } else {
-      DockDragHandleRepresentable(
-        panel: panel,
-        orientation: orientation
-      )
-      .frame(width: iconSize + 11, height: 16)
-      .help("Drag to move this dock")
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel("Move \(state.name) dock")
-      .accessibilityHint(
-        "Drag to reposition the dock on this display."
-      )
+      chrome
+        .accessibilityHint(hint)
     }
   }
 
@@ -461,7 +464,11 @@ struct DockContentView: View {
     // Quick Launch's results themselves, because this view is rebuilt on every
     // pointer sample.
     let quickLaunch = quickLaunchCellContext
-    if presentedItems.isEmpty {
+    // The presented list folds Quick Launch over `currentItems` and the
+    // dynamic apps; materialise it once per pass instead of once per cell.
+    let presented = presentedItems
+    let visibleItems = state.isQuickLaunchPresented ? presented : currentItems
+    if presented.isEmpty {
       Group {
         if orientation == .horizontal {
           Label("Drop apps, files, or folders", systemImage: "plus.circle.fill")
@@ -500,13 +507,18 @@ struct DockContentView: View {
       )
     } else {
       ForEach(
-        Array((state.isQuickLaunchPresented ? presentedItems : currentItems).enumerated()),
+        Array(visibleItems.enumerated()),
         id: \.element.id
       ) { index, item in
         if item.isSeparator {
           separatorCell(item, quickLaunch: quickLaunch)
         } else {
-          dockItemCell(item, at: index, quickLaunch: quickLaunch)
+          dockItemCell(
+            item,
+            at: index,
+            presentedItems: presented,
+            quickLaunch: quickLaunch
+          )
         }
       }
 
@@ -527,6 +539,7 @@ struct DockContentView: View {
           dockItemCell(
             item,
             at: currentItems.count + offset,
+            presentedItems: presented,
             quickLaunch: quickLaunch,
             isTransientApplication: true
           )
@@ -610,6 +623,7 @@ struct DockContentView: View {
   func dockItemCell(
     _ item: DockItem,
     at index: Int,
+    presentedItems: [DockItem],
     quickLaunch: QuickLaunchCellContext,
     isTransientApplication: Bool = false
   ) -> some View {
@@ -1035,15 +1049,15 @@ struct DockContentView: View {
     RoundedRectangle(cornerRadius: surfaceCornerRadius)
       .stroke(
         showsDockWideFileDropHighlight
-          ? Color.accentColor.opacity(dropPulse ? 1.0 : 0.55)
+          ? Color.accentColor.opacity(isDropTargeted ? 1.0 : 0.55)
           : Color.clear,
         lineWidth: 2
       )
       .shadow(
         color: showsDockWideFileDropHighlight
-          ? Color.accentColor.opacity(dropPulse ? 0.35 : 0.12)
+          ? Color.accentColor.opacity(isDropTargeted ? 0.35 : 0.12)
           : Color.clear,
-        radius: dropPulse ? 7 : 2
+        radius: isDropTargeted ? 7 : 2
       )
       .allowsHitTesting(false)
   }
@@ -1057,11 +1071,6 @@ struct DockContentView: View {
       return applicationFileDropPresentation == .pin
     }
     return isTargeted || panelFileDropTargeted
-  }
-
-  func updateDropPulse(_ targeted: Bool) {
-    // A steady target is easier to aim at than an indefinitely pulsing shelf.
-    dropPulse = targeted
   }
 
   func removeItem(_ item: DockItem) {
@@ -1220,14 +1229,6 @@ struct DockApplicationFileDropDelegate: DropDelegate {
     isEnabled
       && info.hasItemsConforming(to: [.fileURL])
   }
-}
-
-enum ApplicationFileDropPresentation: Equatable {
-  case checking
-  case open
-  case pin
-  case trash
-  case rejected
 }
 
 struct OrderedFileDropLoadResult: Sendable {

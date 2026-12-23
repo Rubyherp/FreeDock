@@ -7,9 +7,7 @@ extension DockPreferencesView {
   ) -> some View {
     HStack(alignment: .top, spacing: 13) {
       Image(
-        systemName: permissionSymbol(
-          for: presentation.permission
-        )
+        systemName: presentation.permission.symbol
       )
       .font(.system(size: 14, weight: .semibold))
       .foregroundStyle(.secondary)
@@ -24,26 +22,18 @@ extension DockPreferencesView {
       .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: 3) {
-        Text(
-          permissionFeatureTitle(
-            for: presentation.permission
-          )
-        )
-        .fontWeight(.medium)
+        Text(presentation.permission.featureTitle)
+          .fontWeight(.medium)
 
         Text("macOS permission: \(presentation.title)")
           .font(.caption2)
           .foregroundStyle(.secondary)
 
-        Text(
-          permissionDescription(
-            for: presentation.permission
-          )
-        )
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 2)
+        Text(presentation.permission.featureDescription)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.top, 2)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -83,14 +73,10 @@ extension DockPreferencesView {
   func permissionStatus(
     _ presentation: PreferencesPermissionPresentation
   ) -> some View {
-    let color = permissionStatusColor(
-      presentation.status
-    )
+    let color = presentation.status.color
     return Label(
-      permissionStatusLabel(presentation.status),
-      systemImage: permissionStatusSymbol(
-        presentation.status
-      )
+      presentation.status.label,
+      systemImage: presentation.status.symbol
     )
     .font(.caption.weight(.semibold))
     .foregroundStyle(color)
@@ -98,82 +84,7 @@ extension DockPreferencesView {
     .padding(.vertical, 4)
     .background(color.opacity(0.11), in: Capsule())
     .accessibilityLabel(
-      "\(presentation.title): \(permissionStatusLabel(presentation.status))"
+      "\(presentation.title): \(presentation.status.label)"
     )
   }
-
-  func permissionFeatureTitle(
-    for permission: PreferencesPermissionKind
-  ) -> String {
-    switch permission {
-    case .accessibility:
-      return "Window switching"
-    case .screenRecording:
-      return "Window thumbnails"
-    }
-  }
-
-  func permissionSymbol(
-    for permission: PreferencesPermissionKind
-  ) -> String {
-    switch permission {
-    case .accessibility:
-      return "rectangle.stack.fill"
-    case .screenRecording:
-      return "rectangle.on.rectangle"
-    }
-  }
-
-  func permissionDescription(
-    for permission: PreferencesPermissionKind
-  ) -> String {
-    switch permission {
-    case .accessibility:
-      return
-        "Required for window switching. Lets FreeDock find and bring forward an app’s windows across Desktops. It does not read what you type."
-    case .screenRecording:
-      return
-        "Optional. Shows the current content of each window, including windows on other Desktops. Window switching still works without it. Each browser window reflects its selected tab; inactive tabs are not captured separately. macOS may require FreeDock to reopen after approval."
-    }
-  }
-
-  func permissionStatusLabel(
-    _ status: PreferencesPermissionStatus
-  ) -> String {
-    switch status {
-    case .checking:
-      return "Checking…"
-    case .notGranted:
-      return "Needs Access"
-    case .granted:
-      return "Granted"
-    }
-  }
-
-  func permissionStatusSymbol(
-    _ status: PreferencesPermissionStatus
-  ) -> String {
-    switch status {
-    case .checking:
-      return "ellipsis.circle.fill"
-    case .notGranted:
-      return "exclamationmark.circle.fill"
-    case .granted:
-      return "checkmark.circle.fill"
-    }
-  }
-
-  func permissionStatusColor(
-    _ status: PreferencesPermissionStatus
-  ) -> Color {
-    switch status {
-    case .checking:
-      return .secondary
-    case .notGranted:
-      return .orange
-    case .granted:
-      return .green
-    }
-  }
-
 }
