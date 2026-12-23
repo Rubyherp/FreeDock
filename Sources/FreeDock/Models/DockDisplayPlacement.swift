@@ -19,6 +19,76 @@ enum DockScreenEdge: String, CaseIterable, Codable, Equatable, Hashable, Sendabl
   }
 }
 
+extension DockScreenEdge {
+  /// `frame` slid flush against this edge of `visibleFrame`, clamped inside it
+  /// so an oversized panel never hangs off the opposite side.
+  func dockedFrame(_ frame: CGRect, in visibleFrame: CGRect) -> CGRect {
+    var docked = DockDisplayGeometry.clamped(frame, to: visibleFrame)
+    switch self {
+    case .left:
+      docked.origin.x = visibleFrame.minX
+    case .right:
+      docked.origin.x = max(
+        visibleFrame.minX,
+        visibleFrame.maxX - docked.width
+      )
+    case .bottom:
+      docked.origin.y = visibleFrame.minY
+    case .top:
+      docked.origin.y = max(
+        visibleFrame.minY,
+        visibleFrame.maxY - docked.height
+      )
+    }
+    return docked
+  }
+
+  /// Distance between `frame` and this edge of `visibleFrame`.
+  func distance(from frame: CGRect, in visibleFrame: CGRect) -> CGFloat {
+    switch self {
+    case .left:
+      return abs(frame.minX - visibleFrame.minX)
+    case .right:
+      return abs(frame.maxX - visibleFrame.maxX)
+    case .bottom:
+      return abs(frame.minY - visibleFrame.minY)
+    case .top:
+      return abs(frame.maxY - visibleFrame.maxY)
+    }
+  }
+
+  /// `frame` slid just past this edge, leaving `revealThickness` points
+  /// peeking into the visible frame.
+  func hiddenFrame(
+    _ frame: CGRect,
+    in visibleFrame: CGRect,
+    revealThickness: CGFloat = DockDisplayGeometry.autoHideRevealThickness
+  ) -> CGRect {
+    var hidden = frame
+    switch self {
+    case .left:
+      hidden.origin.x =
+        visibleFrame.minX
+        - frame.width
+        + revealThickness
+    case .right:
+      hidden.origin.x =
+        visibleFrame.maxX
+        - revealThickness
+    case .bottom:
+      hidden.origin.y =
+        visibleFrame.minY
+        - frame.height
+        + revealThickness
+    case .top:
+      hidden.origin.y =
+        visibleFrame.maxY
+        - revealThickness
+    }
+    return hidden
+  }
+}
+
 struct DockDisplayPlacement: Codable, Equatable, Sendable {
   var displayID: UUID
   var displayName: String?
@@ -151,28 +221,17 @@ enum DockDisplayGeometry {
       x: visibleFrame.minX + visibleFrame.width * placement.normalizedCenter.x,
       y: visibleFrame.minY + visibleFrame.height * placement.normalizedCenter.y
     )
-    var frame = CGRect(
+    let frame = CGRect(
       x: center.x - size.width / 2,
       y: center.y - size.height / 2,
       width: size.width,
       height: size.height
     )
-    frame = clamped(frame, to: visibleFrame)
-
-    switch placement.edge {
-    case .left:
-      frame.origin.x = visibleFrame.minX
-    case .right:
-      frame.origin.x = max(visibleFrame.minX, visibleFrame.maxX - frame.width)
-    case .bottom:
-      frame.origin.y = visibleFrame.minY
-    case .top:
-      frame.origin.y = max(visibleFrame.minY, visibleFrame.maxY - frame.height)
-    case nil:
-      break
+    let clampedFrame = clamped(frame, to: visibleFrame)
+    if let edge = placement.edge {
+      return edge.dockedFrame(clampedFrame, in: visibleFrame)
     }
-
-    return frame
+    return clampedFrame
   }
 
   static func offset(
@@ -256,16 +315,8 @@ enum DockDisplayGeometry {
     }
 
     return compatible.min {
-      distance(
-        from: frame,
-        to: $0,
-        in: display.visibleFrame
-      )
-        < distance(
-          from: frame,
-          to: $1,
-          in: display.visibleFrame
-        )
+      $0.distance(from: frame, in: display.visibleFrame)
+        < $1.distance(from: frame, in: display.visibleFrame)
     }
   }
 
@@ -303,24 +354,7 @@ enum DockDisplayGeometry {
     at edge: DockScreenEdge,
     in visibleFrame: CGRect
   ) -> CGRect {
-    var docked = clamped(frame, to: visibleFrame)
-    switch edge {
-    case .left:
-      docked.origin.x = visibleFrame.minX
-    case .right:
-      docked.origin.x = max(
-        visibleFrame.minX,
-        visibleFrame.maxX - docked.width
-      )
-    case .bottom:
-      docked.origin.y = visibleFrame.minY
-    case .top:
-      docked.origin.y = max(
-        visibleFrame.minY,
-        visibleFrame.maxY - docked.height
-      )
-    }
-    return docked
+    edge.dockedFrame(frame, in: visibleFrame)
   }
 
   static func bestDisplay(
@@ -483,50 +517,12 @@ enum DockDisplayGeometry {
     orientation == .horizontal ? [.bottom, .top] : [.left, .right]
   }
 
-  private static func distance(
-    from frame: CGRect,
-    to edge: DockScreenEdge,
-    in visibleFrame: CGRect
-  ) -> CGFloat {
-    switch edge {
-    case .left:
-      return abs(frame.minX - visibleFrame.minX)
-    case .right:
-      return abs(frame.maxX - visibleFrame.maxX)
-    case .bottom:
-      return abs(frame.minY - visibleFrame.minY)
-    case .top:
-      return abs(frame.maxY - visibleFrame.maxY)
-    }
-  }
-
   static func hiddenFrame(
     _ frame: CGRect,
     at edge: DockScreenEdge,
     in visibleFrame: CGRect
   ) -> CGRect {
-    var hidden = frame
-    switch edge {
-    case .left:
-      hidden.origin.x =
-        visibleFrame.minX
-        - frame.width
-        + autoHideRevealThickness
-    case .right:
-      hidden.origin.x =
-        visibleFrame.maxX
-        - autoHideRevealThickness
-    case .bottom:
-      hidden.origin.y =
-        visibleFrame.minY
-        - frame.height
-        + autoHideRevealThickness
-    case .top:
-      hidden.origin.y =
-        visibleFrame.maxY
-        - autoHideRevealThickness
-    }
-    return hidden
+    edge.hiddenFrame(frame, in: visibleFrame)
   }
 
   private static func spatiallyPrecedes(

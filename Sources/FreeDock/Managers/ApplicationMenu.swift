@@ -12,14 +12,18 @@ enum ApplicationMenu {
     fileMenu.addItem(
       withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
     let editMenu = NSMenu(title: "Edit")
-    for (title, action, key) in [
-      ("Undo", "undo:", "z"), ("Redo", "redo:", "Z"),
-      ("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
-      ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
-    ] {
+    let editItems: [(String, String, String, NSEvent.ModifierFlags)] = [
+      ("Undo", "undo:", "z", .command),
+      ("Redo", "redo:", "z", [.command, .shift]),
+      ("Cut", "cut:", "x", .command),
+      ("Copy", "copy:", "c", .command),
+      ("Paste", "paste:", "v", .command),
+      ("Select All", "selectAll:", "a", .command),
+    ]
+    for (title, action, key, modifiers) in editItems {
       let item = editMenu.addItem(
-        withTitle: title, action: Selector(action), keyEquivalent: key.lowercased())
-      item.keyEquivalentModifierMask = key == "Z" ? [.command, .shift] : [.command]
+        withTitle: title, action: Selector(action), keyEquivalent: key)
+      item.keyEquivalentModifierMask = modifiers
     }
     for submenu in [appMenu, fileMenu, editMenu] {
       let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
