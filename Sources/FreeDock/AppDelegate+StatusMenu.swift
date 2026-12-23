@@ -18,12 +18,8 @@ extension AppDelegate {
       )
       profileItem.representedObject = profile.id
       profileItem.state = profile.id == configManager.config.activeProfileID ? .on : .off
-      configureMenuShortcut(
-        profileItem,
-        shortcut: configManager.config.globalShortcuts.shortcut(
-          forProfile: profile.id
-        )
-      )
+      configManager.config.globalShortcuts.shortcut(forProfile: profile.id)?
+        .configureMenuShortcut(profileItem)
       profileMenu.addItem(profileItem)
     }
     profileMenu.addItem(.separator())
@@ -60,10 +56,7 @@ extension AppDelegate {
       action: #selector(toggleActiveProfileDocks),
       keyEquivalent: ""
     )
-    configureMenuShortcut(
-      toggleProfileItem,
-      shortcut: configManager.config.globalShortcuts.showHideDocks
-    )
+    configManager.config.globalShortcuts.showHideDocks.configureMenuShortcut(toggleProfileItem)
     toggleProfileItem.isEnabled = !configManager.config.docks.isEmpty
     menu.addItem(toggleProfileItem)
 
@@ -72,10 +65,7 @@ extension AppDelegate {
       action: #selector(toggleQuickLaunch),
       keyEquivalent: ""
     )
-    configureMenuShortcut(
-      quickLaunchItem,
-      shortcut: configManager.config.globalShortcuts.quickLaunch
-    )
+    configManager.config.globalShortcuts.quickLaunch.configureMenuShortcut(quickLaunchItem)
     quickLaunchItem.isEnabled = !configManager.config.docks.isEmpty
     quickLaunchItem.target = self
     menu.addItem(quickLaunchItem)
@@ -232,78 +222,16 @@ extension AppDelegate {
     menu.addItem(.separator())
     let lockItem = NSMenuItem(
       title: "Lock Dock Positions", action: #selector(toggleLockPositions), keyEquivalent: "l")
-    lockItem.state = _lockPositions ? .on : .off
+    lockItem.state = lockPositions ? .on : .off
     menu.addItem(lockItem)
     menu.addItem(.separator())
     menu.addItem(
       NSMenuItem(
         title: "Quit FreeDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     statusItem?.menu = menu
-    RunningAppMonitor.shared.tracksRecentApplications = configManager.config.docks.contains {
-      $0.showDynamicApplications
-    }
+    configureRecentApplicationTracking()
     configureGlobalShortcutsIfNeeded()
     refreshPreferencesSnapshot()
-  }
-
-  func configureMenuShortcut(
-    _ item: NSMenuItem,
-    shortcut: GlobalShortcut?
-  ) {
-    guard let shortcut,
-      let keyName = GlobalShortcut.keyName(for: shortcut.keyCode),
-      let keyEquivalent = menuKeyEquivalent(for: keyName)
-    else { return }
-
-    item.keyEquivalent = keyEquivalent
-    var modifiers: NSEvent.ModifierFlags = []
-    if shortcut.modifiers & UInt32(cmdKey) != 0 {
-      modifiers.insert(.command)
-    }
-    if shortcut.modifiers & UInt32(optionKey) != 0 {
-      modifiers.insert(.option)
-    }
-    if shortcut.modifiers & UInt32(controlKey) != 0 {
-      modifiers.insert(.control)
-    }
-    if shortcut.modifiers & UInt32(shiftKey) != 0 {
-      modifiers.insert(.shift)
-    }
-    item.keyEquivalentModifierMask = modifiers
-  }
-
-  func menuKeyEquivalent(for keyName: String) -> String? {
-    if keyName.count == 1 {
-      return keyName.lowercased()
-    }
-    if keyName.hasPrefix("F"),
-      let number = Int(keyName.dropFirst()),
-      (1...12).contains(number),
-      let scalar = UnicodeScalar(0xF704 + number - 1)
-    {
-      return String(Character(scalar))
-    }
-
-    let specialKeys: [String: UInt32] = [
-      "Space": 0x20,
-      "Return": 0x0D,
-      "Tab": 0x09,
-      "Delete": 0x08,
-      "Forward Delete": 0xF728,
-      "Escape": 0x1B,
-      "←": 0xF702,
-      "→": 0xF703,
-      "↑": 0xF700,
-      "↓": 0xF701,
-      "Home": 0xF729,
-      "End": 0xF72B,
-      "Page Up": 0xF72C,
-      "Page Down": 0xF72D,
-    ]
-    guard let value = specialKeys[keyName],
-      let scalar = UnicodeScalar(value)
-    else { return nil }
-    return String(Character(scalar))
   }
 
   /// Escape hatch for a dock that ended up off-screen (bad persisted frame,

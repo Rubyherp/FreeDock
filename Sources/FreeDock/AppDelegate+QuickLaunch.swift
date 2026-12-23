@@ -114,7 +114,7 @@ extension AppDelegate {
     dockStates[session.dockID]?.quickLaunchItems = nil
     panel?.setFrame(session.restingFrame, display: true)
     panel?.endTransientInteraction(session.interactionToken)
-    panel?.setPositionLocked(_lockPositions)
+    panel?.setPositionLocked(lockPositions)
     if panel?.isKeyWindow == true {
       panel?.resignKey()
     }

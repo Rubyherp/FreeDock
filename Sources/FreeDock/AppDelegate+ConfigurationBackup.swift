@@ -6,42 +6,28 @@ import UniformTypeIdentifiers
 extension AppDelegate {
   func exportConfiguration() {
     saveAllPositions()
-
-    let panel = NSSavePanel()
-    panel.title = "Export FreeDock Configuration"
-    panel.prompt = "Export"
-    panel.nameFieldStringValue = "FreeDock Configuration.json"
-    panel.allowedContentTypes = [.json]
-    panel.canCreateDirectories = true
-
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-
-    do {
-      let data = try ConfigFileCodec.encode(configManager.config.portableForExport)
-      try data.write(to: url, options: .atomic)
-    } catch {
-      showConfigurationFileError(
-        title: "Couldn’t Export Configuration",
-        error: error
-      )
+    runJSONExport(
+      title: "Export FreeDock Configuration",
+      defaultName: "FreeDock Configuration.json",
+      failureTitle: "Couldn’t Export Configuration"
+    ) {
+      try ConfigFileCodec.encode(configManager.config.portableForExport)
     }
   }
 
   func importConfiguration() {
-    let panel = NSOpenPanel()
-    panel.title = "Import FreeDock Configuration"
-    panel.prompt = "Choose"
-    panel.allowedContentTypes = [.json]
-    panel.allowsMultipleSelection = false
-    panel.canChooseDirectories = false
-
-    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard
+      let url = chooseJSONFile(
+        title: "Import FreeDock Configuration",
+        prompt: "Choose"
+      )
+    else { return }
 
     let imported: AppConfig
     do {
       imported = try ConfigFileCodec.decode(Data(contentsOf: url))
     } catch {
-      showConfigurationFileError(
+      showFileOperationError(
         title: "Couldn’t Import Configuration",
         error: error
       )
@@ -55,7 +41,7 @@ extension AppDelegate {
     alert.alertStyle = .warning
     alert.messageText = "Replace the current FreeDock configuration?"
     alert.informativeText =
-      "This file contains \(profileCount) profile\(profileCount == 1 ? "" : "s") and \(dockCount) dock\(dockCount == 1 ? "" : "s"). Your current configuration will be kept in freedock.json.bak."
+      "This file contains \(profileCount) \("profile".pluralised(profileCount)) and \(dockCount) \("dock".pluralised(dockCount)). Your current configuration will be kept in freedock.json.bak."
     alert.addButton(withTitle: "Cancel")
     let importButton = alert.addButton(withTitle: "Import")
     importButton.hasDestructiveAction = true
@@ -67,7 +53,7 @@ extension AppDelegate {
     configManager.config = imported
     // Undo closures captured the previous configuration; drop them with it.
     actionUndoManager.removeAllActions()
-    _lockPositions = imported.lockPositions
+    lockPositions = imported.lockPositions
     configureRecentApplicationTracking()
     configManager.saveNow()
     restoreDocks()
@@ -76,14 +62,12 @@ extension AppDelegate {
 
   func confirmAndRestoreLastWorkingConfiguration() {
     guard configManager.hasRecoverableBackup else {
-      let alert = NSAlert()
-      alert.icon = NSApp.applicationIconImage
-      alert.alertStyle = .informational
-      alert.messageText = "No Recovery Backup Available"
-      alert.informativeText =
-        "FreeDock creates recovery history after configuration changes. There is not a valid earlier version to restore yet."
-      alert.addButton(withTitle: "OK")
-      alert.runModal()
+      presentNotice(
+        title: "No Recovery Backup Available",
+        message:
+          "FreeDock creates recovery history after configuration changes. There is not a valid earlier version to restore yet.",
+        style: .informational
+      )
       return
     }
 
@@ -106,7 +90,7 @@ extension AppDelegate {
       }
       // Undo closures captured the previous configuration; drop them with it.
       actionUndoManager.removeAllActions()
-      _lockPositions = configManager.config.lockPositions
+      lockPositions = configManager.config.lockPositions
       configureRecentApplicationTracking()
       configureProfileAutomation()
       restoreDocks()
@@ -115,18 +99,16 @@ extension AppDelegate {
   }
 
   func showAutomaticRecoveryNotice(generation: Int) {
-    let alert = NSAlert()
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .informational
-    alert.messageText = "FreeDock Recovered Your Configuration"
     let version =
       generation == 0
       ? "the newest automatic backup"
       : "an earlier automatic backup"
-    alert.informativeText =
-      "The main configuration file could not be read, so FreeDock restored \(version). Your docks and profiles are safe, and the damaged file has been repaired."
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(
+      title: "FreeDock Recovered Your Configuration",
+      message:
+        "The main configuration file could not be read, so FreeDock restored \(version). Your docks and profiles are safe, and the damaged file has been repaired.",
+      style: .informational
+    )
   }
 
   func exportActiveProfile() {
@@ -137,47 +119,34 @@ extension AppDelegate {
       })
     else { return }
 
-    let panel = NSSavePanel()
-    panel.title = "Export FreeDock Profile"
-    panel.prompt = "Export"
-    panel.nameFieldStringValue = "\(profile.name) FreeDock Profile.json"
-    panel.allowedContentTypes = [.json]
-    panel.canCreateDirectories = true
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-
-    do {
+    runJSONExport(
+      title: "Export FreeDock Profile",
+      defaultName: "\(profile.name) FreeDock Profile.json",
+      failureTitle: "Couldn’t Export Profile"
+    ) {
       let archive = DockProfileArchive(
         profile: profile,
         shortcut: configManager.config.globalShortcuts.shortcut(
           forProfile: profile.id
         )
       )
-      try ProfileFileCodec.encode(archive).write(
-        to: url,
-        options: .atomic
-      )
-    } catch {
-      showConfigurationFileError(
-        title: "Couldn’t Export Profile",
-        error: error
-      )
+      return try ProfileFileCodec.encode(archive)
     }
   }
 
   func importProfile() {
-    let panel = NSOpenPanel()
-    panel.title = "Import FreeDock Profile"
-    panel.prompt = "Import"
-    panel.allowedContentTypes = [.json]
-    panel.allowsMultipleSelection = false
-    panel.canChooseDirectories = false
-    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard
+      let url = chooseJSONFile(
+        title: "Import FreeDock Profile",
+        prompt: "Import"
+      )
+    else { return }
 
     let archive: DockProfileArchive
     do {
       archive = try ProfileFileCodec.decode(Data(contentsOf: url))
     } catch {
-      showConfigurationFileError(
+      showFileOperationError(
         title: "Couldn’t Import Profile",
         error: error
       )
@@ -212,40 +181,48 @@ extension AppDelegate {
       in: .whitespacesAndNewlines
     )
     let base = trimmed.isEmpty ? "Imported Profile" : trimmed
-    let existing = Set(
-      configManager.config.profiles.map {
-        $0.name.folding(
-          options: [.caseInsensitive, .diacriticInsensitive],
-          locale: .current
-        )
-      })
-    if !existing.contains(
-      base.folding(
-        options: [.caseInsensitive, .diacriticInsensitive],
-        locale: .current
-      ))
-    {
-      return base
-    }
-    var number = 2
-    while existing.contains(
-      "\(base) \(number)".folding(
-        options: [.caseInsensitive, .diacriticInsensitive],
-        locale: .current
-      ))
-    {
-      number += 1
-    }
-    return "\(base) \(number)"
+    return NameUniqueness.unique(
+      base,
+      taken: configManager.config.profiles.map(\.name)
+    )
   }
 
-  func showConfigurationFileError(title: String, error: Error) {
-    let alert = NSAlert(error: error)
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .warning
-    alert.messageText = title
-    alert.informativeText = error.localizedDescription
-    alert.runModal()
+  func runJSONExport(
+    title: String,
+    defaultName: String,
+    failureTitle: String,
+    data: () throws -> Data
+  ) {
+    let panel = NSSavePanel()
+    panel.title = title
+    panel.prompt = "Export"
+    panel.nameFieldStringValue = defaultName
+    panel.allowedContentTypes = [.json]
+    panel.canCreateDirectories = true
+
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+
+    do {
+      try data().write(to: url, options: .atomic)
+    } catch {
+      showFileOperationError(title: failureTitle, error: error)
+    }
+  }
+
+  func chooseJSONFile(title: String, prompt: String) -> URL? {
+    let panel = NSOpenPanel()
+    panel.title = title
+    panel.prompt = prompt
+    panel.allowedContentTypes = [.json]
+    panel.allowsMultipleSelection = false
+    panel.canChooseDirectories = false
+    guard panel.runModal() == .OK, let url = panel.url else { return nil }
+    return url
+  }
+
+  func showFileOperationError(title: String, error: Error) {
+    presentNotice(
+      title: title, message: error.localizedDescription, style: .warning)
   }
 
 }
