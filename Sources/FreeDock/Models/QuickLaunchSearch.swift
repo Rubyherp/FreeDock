@@ -68,24 +68,7 @@ enum QuickLaunchSearch {
   }
 
   static func displayLabel(for item: DockItem) -> String {
-    if let label = trimmedNonEmpty(item.label) {
-      return label
-    }
-    if item.kind == .trash {
-      return "Trash"
-    }
-    if let smartStackSource = item.smartStackSource {
-      return smartStackSource.defaultLabel
-    }
-
-    let component = URL(fileURLWithPath: item.path).lastPathComponent
-    guard !component.isEmpty else {
-      return ""
-    }
-    if item.kind == .application {
-      return (component as NSString).deletingPathExtension
-    }
-    return component
+    item.displayLabel
   }
 
   private struct Candidate {
@@ -220,17 +203,6 @@ enum QuickLaunchSearch {
         locale: locale
       )
       .lowercased(with: locale)
-  }
-
-  private static func trimmedNonEmpty(_ value: String?) -> String? {
-    guard
-      let trimmed = value?.trimmingCharacters(
-        in: .whitespacesAndNewlines
-      ), !trimmed.isEmpty
-    else {
-      return nil
-    }
-    return trimmed
   }
 }
 

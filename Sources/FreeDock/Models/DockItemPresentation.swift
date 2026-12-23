@@ -22,23 +22,11 @@ struct DockItemPresentation {
 
     static func == (lhs: Key, rhs: Key) -> Bool {
       lhs.trashIsEmpty == rhs.trashIsEmpty
-        && lhs.item.kind == rhs.item.kind
-        && lhs.item.path == rhs.item.path
-        && lhs.item.label == rhs.item.label
-        && lhs.item.folderOptions == rhs.item.folderOptions
-        && lhs.item.smartStackSource == rhs.item.smartStackSource
-        && lhs.item.customIconData == rhs.item.customIconData
+        && lhs.item.renderKey == rhs.item.renderKey
     }
 
-    /// Identity is deliberately excluded: two items that render identically
-    /// should share a cached presentation even if one was re-created.
     func hash(into hasher: inout Hasher) {
-      hasher.combine(item.kind)
-      hasher.combine(item.path)
-      hasher.combine(item.label)
-      hasher.combine(item.folderOptions)
-      hasher.combine(item.smartStackSource)
-      hasher.combine(item.customIconData)
+      hasher.combine(item.renderKey)
       hasher.combine(trashIsEmpty)
     }
   }
@@ -143,7 +131,7 @@ struct DockItemPresentation {
         )
       image.size = NSSize(width: 64, height: 64)
       return DockItemPresentation(
-        displayName: item.label.flatMap(\.nonEmpty) ?? "Trash",
+        displayName: item.displayLabel,
         icon: image,
         bundleID: nil,
         isAvailable: TrashController.trashURL != nil,
@@ -161,18 +149,13 @@ struct DockItemPresentation {
       && FileManager.default.fileExists(atPath: path)
     let fallbackName = URL(fileURLWithPath: path).lastPathComponent
     let resolvedName =
-      item.label.flatMap(\.nonEmpty)
-      ?? (path.isEmpty
+      (path.isEmpty
       ? item.kind.displayName
       : FileManager.default.displayName(atPath: path))
-      .nonEmpty
-      ?? fallbackName
-      .nonEmpty
+      .trimmedNonEmpty
+      ?? fallbackName.trimmedNonEmpty
       ?? item.kind.displayName
-    let displayName =
-      item.kind == .application
-      ? (resolvedName as NSString).deletingPathExtension
-      : resolvedName
+    let displayName = item.displayLabel(fileName: resolvedName)
 
     let icon: NSImage
     if let customIcon = customIcon(for: item) {
@@ -207,9 +190,7 @@ struct DockItemPresentation {
     _ item: DockItem,
     source: SmartStackSource
   ) -> DockItemPresentation {
-    let displayName =
-      item.label.flatMap(\.nonEmpty)
-      ?? source.defaultLabel
+    let displayName = item.displayLabel
 
     switch source {
     case .recentFiles:
@@ -289,12 +270,6 @@ struct DockItemPresentation {
       let image = NSImage(data: data)
     else { return nil }
     return (image.copy() as? NSImage) ?? image
-  }
-}
-
-extension String {
-  fileprivate var nonEmpty: String? {
-    trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : self
   }
 }
 

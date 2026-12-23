@@ -283,11 +283,8 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
     let directory = values?.isDirectory ?? isDirectory.boolValue
     let isApplication =
       directory
-      && (standardizedURL.pathExtension.caseInsensitiveCompare("app")
-        == .orderedSame
-        || classificationURL.pathExtension.caseInsensitiveCompare("app")
-          == .orderedSame
-        || contentType?.conforms(to: .application) == true)
+      && (DockItemKind.isApplicationBundle(url: standardizedURL, contentType: contentType)
+        || DockItemKind.isApplicationBundle(url: classificationURL))
 
     if isApplication {
       return application(at: standardizedURL)
@@ -326,10 +323,7 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
       localizedName.flatMap { $0.isEmpty ? nil : $0 }
       ?? fallbackName
 
-    if kind == .application {
-      return (name as NSString).deletingPathExtension
-    }
-    return name
+    return DockItem.displayLabel(label: nil, kind: kind, fileName: name)
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -422,5 +416,75 @@ struct DockItem: Codable, Identifiable, Equatable, Hashable, Sendable {
     }
     try container.encodeIfPresent(bookmarkData, forKey: .bookmarkData)
     try container.encode(isSeparator, forKey: .isSeparator)
+  }
+}
+
+extension DockItem {
+  /// The fields that determine a rendered presentation. Item identity is
+  /// deliberately excluded: two items that render identically should share a
+  /// cached presentation even if one was re-created.
+  struct RenderKey: Hashable, Sendable {
+    let kind: DockItemKind
+    let path: String
+    let label: String?
+    let folderOptions: FolderStackOptions?
+    let smartStackSource: SmartStackSource?
+    let customIconData: Data?
+
+    init(_ item: DockItem) {
+      kind = item.kind
+      path = item.path
+      label = item.label
+      folderOptions = item.folderOptions
+      smartStackSource = item.smartStackSource
+      customIconData = item.customIconData
+    }
+  }
+
+  var renderKey: RenderKey {
+    RenderKey(self)
+  }
+
+  /// The display-label rule shared by item creation, presentation and Quick
+  /// Launch: a non-empty user label wins; otherwise the supplied file-system
+  /// name, with the `.app` extension removed for applications.
+  static func displayLabel(label: String?, kind: DockItemKind, fileName: String) -> String {
+    let base = label?.trimmedNonEmpty ?? fileName
+    return kind == .application ? (base as NSString).deletingPathExtension : base
+  }
+
+  /// Applies the same rule to a caller-supplied file name (for example the
+  /// localized display name a presentation resolves).
+  func displayLabel(fileName: String) -> String {
+    Self.displayLabel(label: label, kind: kind, fileName: fileName)
+  }
+
+  /// The display label derived from this item's stored values, without touching
+  /// the filesystem.
+  var displayLabel: String {
+    if let label = label?.trimmedNonEmpty {
+      return label
+    }
+    if kind == .trash {
+      return "Trash"
+    }
+    if let smartStackSource {
+      return smartStackSource.defaultLabel
+    }
+    let component = URL(fileURLWithPath: path).lastPathComponent
+    guard !component.isEmpty else {
+      return ""
+    }
+    return displayLabel(fileName: component)
+  }
+}
+
+extension DockItemKind {
+  /// Whether a file-system URL looks like an application bundle: an `.app`
+  /// package or an application content type. Callers that also need the URL to
+  /// be a directory check that themselves.
+  static func isApplicationBundle(url: URL, contentType: UTType? = nil) -> Bool {
+    url.pathExtension.caseInsensitiveCompare("app") == .orderedSame
+      || contentType?.conforms(to: .application) == true
   }
 }

@@ -59,7 +59,7 @@ enum FolderStackLoader {
       )
 
     case .downloads:
-      guard let downloadsURL = resolvedDownloadsURL(downloadsURL) else {
+      guard let downloadsURL = DockPaths.downloadsURL(downloadsURL) else {
         throw FolderStackLoaderError.downloadsUnavailable
       }
       return try load(
@@ -94,10 +94,10 @@ enum FolderStackLoader {
     let folderValues = try? standardizedURL.resourceValues(
       forKeys: [.contentTypeKey, .isDirectoryKey, .isPackageKey]
     )
-    let isApplication =
-      standardizedURL.pathExtension.caseInsensitiveCompare("app")
-      == .orderedSame
-      || folderValues?.contentType?.conforms(to: .application) == true
+    let isApplication = DockItemKind.isApplicationBundle(
+      url: standardizedURL,
+      contentType: folderValues?.contentType
+    )
     guard folderValues?.isDirectory == true,
       folderValues?.isPackage != true,
       !isApplication
@@ -190,8 +190,7 @@ enum FolderStackLoader {
     let contentType = values?.contentType
     let isApplication =
       isDirectory
-      && (url.pathExtension.caseInsensitiveCompare("app") == .orderedSame
-        || contentType?.conforms(to: .application) == true)
+      && DockItemKind.isApplicationBundle(url: url, contentType: contentType)
     let isFolder = isDirectory && !isPackage && !isApplication
     let kindDescription: String
     if isFolder {
@@ -206,7 +205,7 @@ enum FolderStackLoader {
 
     return FolderStackEntry(
       url: url.standardizedFileURL,
-      name: normalizedName(nameOverride)
+      name: nameOverride?.trimmedNonEmpty
         ?? values?.localizedName
         ?? url.lastPathComponent,
       isFolder: isFolder,
@@ -272,19 +271,5 @@ enum FolderStackLoader {
   private static func isHidden(_ url: URL) -> Bool {
     let values = try? url.resourceValues(forKeys: [.isHiddenKey])
     return values?.isHidden == true || url.lastPathComponent.hasPrefix(".")
-  }
-
-  private static func normalizedName(_ value: String?) -> String? {
-    guard let value else { return nil }
-    let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return normalized.isEmpty ? nil : normalized
-  }
-
-  private static func resolvedDownloadsURL(_ override: URL?) -> URL? {
-    override?.standardizedFileURL
-      ?? FileManager.default.urls(
-        for: .downloadsDirectory,
-        in: .userDomainMask
-      ).first?.standardizedFileURL
   }
 }
