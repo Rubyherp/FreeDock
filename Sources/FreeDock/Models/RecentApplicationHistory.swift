@@ -95,7 +95,9 @@ enum DynamicApplicationSectionPlanner {
         return left.lastUsedAt > right.lastUsedAt
       }
 
-    return ordered.prefix(max(1, min(limit, 10))).map {
+    return ordered.prefix(
+      DockConfig.clamp(limit, to: DockConfig.dynamicApplicationLimitRange)
+    ).map {
       DockItem.application(
         at: URL(fileURLWithPath: $0.path),
         id: $0.id,
