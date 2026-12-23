@@ -58,28 +58,38 @@ enum ProfileFileCodec {
   static let maximumByteCount = ConfigFileCodec.maximumByteCount
 
   static func encode(_ archive: DockProfileArchive) throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    return try encoder.encode(archive)
+    try CodecSupport.encoder().encode(archive)
   }
 
   static func decode(_ data: Data) throws -> DockProfileArchive {
-    guard !data.isEmpty else { throw ProfileFileCodecError.emptyFile }
-    guard data.count <= maximumByteCount else {
-      throw ProfileFileCodecError.fileTooLarge
+    do {
+      try CodecSupport.validateSize(data)
+    } catch let violation as CodecSupport.SizeViolation {
+      throw ProfileFileCodecError(violation)
     }
     let archive = try JSONDecoder().decode(DockProfileArchive.self, from: data)
     guard archive.formatVersion <= DockProfileArchive.currentFormatVersion else {
       throw ProfileFileCodecError.unsupportedVersion(archive.formatVersion)
     }
     let dockIDs = archive.profile.docks.map(\.id)
-    guard Set(dockIDs).count == dockIDs.count else {
+    guard CodecSupport.unique(dockIDs) else {
       throw ProfileFileCodecError.duplicateDock
     }
     let itemIDs = archive.profile.docks.flatMap { $0.items.map(\.id) }
-    guard Set(itemIDs).count == itemIDs.count else {
+    guard CodecSupport.unique(itemIDs) else {
       throw ProfileFileCodecError.duplicateItem
     }
     return archive
+  }
+}
+
+extension ProfileFileCodecError {
+  init(_ violation: CodecSupport.SizeViolation) {
+    switch violation {
+    case .emptyFile:
+      self = .emptyFile
+    case .fileTooLarge:
+      self = .fileTooLarge
+    }
   }
 }

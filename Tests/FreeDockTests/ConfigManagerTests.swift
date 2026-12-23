@@ -23,6 +23,34 @@ struct ConfigManagerTests {
         == "Before import")
   }
 
+  @Test("Debounced save writes the captured config once the delay elapses")
+  func debouncedSaveWrites() async throws {
+    let directory = try makeTemporaryDirectory("save-debounced")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    manager.config = AppConfig(docks: [DockConfig(name: "Debounced")])
+    manager.save()
+    await manager.waitForPendingSave()
+    let saved = try #require(ConfigManager.load(from: path).docks.first)
+    #expect(saved.name == "Debounced")
+  }
+
+  @Test("An immediate save supersedes a pending debounced save")
+  func debouncedSaveSuperseded() async throws {
+    let directory = try makeTemporaryDirectory("save-superseded")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appendingPathComponent("freedock.json")
+    let manager = ConfigManager(configPath: path)
+    manager.config = AppConfig(docks: [DockConfig(name: "Debounced")])
+    manager.save()
+    manager.config = AppConfig(docks: [DockConfig(name: "Immediate")])
+    manager.saveNow()
+    await manager.waitForPendingSave()
+    let saved = try #require(ConfigManager.load(from: path).docks.first)
+    #expect(saved.name == "Immediate")
+  }
+
   @Test("ConfigManager saves and reloads config")
   func saveAndLoad() throws {
     let tempDir = try makeTemporaryDirectory("config-save")
