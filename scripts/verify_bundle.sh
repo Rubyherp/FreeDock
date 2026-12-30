@@ -9,7 +9,9 @@ BUNDLE="${1:-build/FreeDock.app}"
 PLIST="$BUNDLE/Contents/Info.plist"
 BIN="$BUNDLE/Contents/MacOS/FreeDock"
 
-test -d "$BUNDLE"
+for resource in LICENSE AppIcon.icns SupportQR.png; do
+    test -s "$BUNDLE/Contents/Resources/$resource" || { echo "Missing $resource" >&2; exit 1; }
+done
 plutil -lint "$PLIST"
 codesign --verify --deep --strict "$BUNDLE"
 lipo "$BIN" -verify_arch arm64
