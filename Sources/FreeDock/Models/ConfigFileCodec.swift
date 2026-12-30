@@ -14,7 +14,7 @@ enum ConfigFileCodecError: LocalizedError, Equatable {
     case .emptyFile:
       return "The selected file is empty."
     case .fileTooLarge:
-      return "Configurations are limited to \(ConfigFileCodec.maximumMiB) MiB. "
+      return "Configurations are limited to \(CodecSupport.maximumMiB) MiB. "
         + "Try exporting individual profiles or removing custom icons."
     case .unsupportedVersion(let version):
       return
@@ -32,9 +32,7 @@ enum ConfigFileCodecError: LocalizedError, Equatable {
 }
 
 enum ConfigFileCodec {
-  // Portable files embed artwork. Apply the same limit before writing and reading.
-  static let maximumMiB = 16
-  static let maximumByteCount = maximumMiB * 1_024 * 1_024
+  static let maximumByteCount = CodecSupport.maximumByteCount
 
   private struct Header: Decodable {
     let formatVersion: Int?
@@ -46,9 +44,7 @@ enum ConfigFileCodec {
 
   // Local saves can include history when the separate history file cannot be used.
   static func encodeForStorage(_ config: AppConfig) throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    let data = try encoder.encode(config)
+    let data = try CodecSupport.encoder().encode(config)
     guard data.count <= maximumByteCount else { throw ConfigFileCodecError.fileTooLarge }
     return data
   }
@@ -63,11 +59,10 @@ enum ConfigFileCodec {
   }
 
   static func decode(_ data: Data) throws -> AppConfig {
-    guard !data.isEmpty else {
-      throw ConfigFileCodecError.emptyFile
-    }
-    guard data.count <= maximumByteCount else {
-      throw ConfigFileCodecError.fileTooLarge
+    do {
+      try CodecSupport.validateSize(data)
+    } catch let violation as CodecSupport.SizeViolation {
+      throw ConfigFileCodecError(violation)
     }
 
     let decoder = JSONDecoder()
@@ -80,22 +75,33 @@ enum ConfigFileCodec {
 
     let config = try decoder.decode(AppConfig.self, from: data)
     let profileIDs = config.profiles.map(\.id)
-    guard Set(profileIDs).count == profileIDs.count else {
+    guard CodecSupport.unique(profileIDs) else {
       throw ConfigFileCodecError.duplicateProfile
     }
 
     let dockIDs = config.profiles.flatMap { $0.docks.map(\.id) }
-    guard Set(dockIDs).count == dockIDs.count else {
+    guard CodecSupport.unique(dockIDs) else {
       throw ConfigFileCodecError.duplicateDock
     }
     let itemIDs = config.profiles.flatMap { $0.docks.flatMap { $0.items.map(\.id) } }
-    guard Set(itemIDs).count == itemIDs.count else {
+    guard CodecSupport.unique(itemIDs) else {
       throw ConfigFileCodecError.duplicateItem
     }
     let themeIDs = config.themes.map(\.id)
-    guard Set(themeIDs).count == themeIDs.count else {
+    guard CodecSupport.unique(themeIDs) else {
       throw ConfigFileCodecError.duplicateTheme
     }
     return config
+  }
+}
+
+extension ConfigFileCodecError {
+  init(_ violation: CodecSupport.SizeViolation) {
+    switch violation {
+    case .emptyFile:
+      self = .emptyFile
+    case .fileTooLarge:
+      self = .fileTooLarge
+    }
   }
 }
