@@ -43,19 +43,19 @@ extension DockPreferencesView {
           set: { store.updateSelected(.hideInFullscreen($0)) }))
 
       scopedSettingRow(
-        "Quick Launch searches all docks in this profile",
-        scope: .profile,
+        "Quick Launch searches all docks",
+        scope: .dock,
         pane: .behavior
       ) {
         Toggle(
-          "Quick Launch searches all docks in this profile",
+          "Quick Launch searches all docks",
           isOn: Binding(
             get: { store.selectedDock?.quickLaunchAllDocks ?? false },
             set: { store.updateSelected(.quickLaunchAllDocks($0)) })
         )
         .labelsHidden()
         // The row draws the visible label, so the control keeps its own.
-        .accessibilityLabel("Quick Launch searches all docks in this profile")
+        .accessibilityLabel("Quick Launch searches all docks")
       }
     }
 

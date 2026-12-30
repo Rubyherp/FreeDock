@@ -91,9 +91,7 @@ struct DockPreferencesPreview: View {
   private var icons: some View {
     ForEach(previewItems) { item in
       VStack(spacing: 4) {
-        Image(nsImage: DockItemPresentation.resolve(item).icon)
-          .resizable()
-          .frame(width: iconSize, height: iconSize)
+        DockItemIconView(item: item, size: iconSize)
         if !vertical && dock.showRunningIndicators {
           Circle().fill(Color.primary.opacity(0.5)).frame(width: 3, height: 3)
         }

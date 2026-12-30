@@ -50,6 +50,23 @@ struct DockItemPresentation {
     )
   }
 
+  /// The first body pass runs before `refreshPresentation()` lands. Building the
+  /// placeholder must not touch the filesystem, which is what keeps the cell
+  /// from resolving inside its body.
+  static func placeholder(for item: DockItem) -> DockItemPresentation {
+    let name =
+      item.label
+      ?? (item.path.isEmpty ? "" : URL(fileURLWithPath: item.path).lastPathComponent)
+    return DockItemPresentation(
+      displayName: name,
+      icon: NSImage(named: NSImage.applicationIconName) ?? NSImage(),
+      bundleID: nil,
+      isAvailable: true,
+      kindDescription: "",
+      badgeSymbolName: nil
+    )
+  }
+
   /// `NSCache` needs object keys; wrap the value key with a precomputed hash so
   /// bucket lookups do not rehash the item's icon data.
   private final class CacheKey: NSObject {

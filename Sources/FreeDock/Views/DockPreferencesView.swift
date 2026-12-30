@@ -443,6 +443,10 @@ struct DockPreferencesView: View {
 
   func searchResultRow(_ hit: PreferencesSearchHit) -> some View {
     Button {
+      // "Glass blur", "Corner radius", "Shadow" and "Saved themes" live inside
+      // the collapsed "Details & saved themes" disclosure; a hit that leaves it
+      // closed lands on a pane with the named control hidden.
+      if hit.row.pane == .appearance { expandedAppearanceDetails = true }
       pane = hit.row.pane
       store.settingsSearchText = ""
     } label: {
