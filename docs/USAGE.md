@@ -53,6 +53,14 @@ Before overwriting a changed, valid configuration FreeDock rotates `freedock.jso
 
 Pinned files and folders use bookmarks, so they follow Finder renames and moves. Dropping onto a folder or Downloads stack moves the file in, Option copies, and an existing destination file is never overwritten.
 
+### Sharing an export
+
+In **Settings → Backups**, export one profile or the entire configuration. Both leave out recent files and recently used apps. Importing a configuration keeps this Mac’s recent activity, even when an older export includes history.
+
+Review the JSON before sharing it. Pinned file and folder paths, Finder bookmarks, profile names, custom artwork and automation rules can identify you or your projects. Older exports may also contain activity history. Create a fresh export before sharing.
+
+Configuration and profile files have a **16 MiB** limit, including embedded artwork. If an export exceeds the limit, FreeDock leaves the destination untouched. Export profiles separately or reduce the number of custom icons. Older builds may reject files larger than 5 MiB.
+
 ## Signing and permissions
 
 Local builds are ad-hoc signed. Rebuilding can change the signature and require Accessibility or Screen Recording access to be granted again in System Settings. The launcher itself needs neither permission.

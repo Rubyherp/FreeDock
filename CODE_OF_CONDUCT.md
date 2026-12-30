@@ -58,12 +58,13 @@ representative at an online or offline event.
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at:
+To report abusive or harassing behavior on GitHub, open the menu on the
+relevant issue, pull request or comment and choose **Report content**.
+Select **Report to repository admins** when available, or
+[report abuse to GitHub Support](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
+Please keep personal details out of public issues.
 
-- `horxiangneng123@gmail.com`
-
-All complaints will be reviewed and investigated promptly and fairly.
+FreeDock maintainers will review reports they receive promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.

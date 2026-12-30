@@ -59,4 +59,4 @@ body:
     id: logs
     attributes:
       label: Logs or screenshots
-      description: Paste relevant logs or attach screenshots if useful
+      description: Remove names, personal paths and window titles from logs or screenshots. Please do not attach configuration or history files.

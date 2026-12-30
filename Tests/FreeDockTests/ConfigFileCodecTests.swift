@@ -5,45 +5,109 @@ import Testing
 
 @Suite("Configuration file codec")
 struct ConfigFileCodecTests {
-  @Test("Portable configuration keeps profiles and docks but not recent history")
-  func portableConfigurationDropsHistory() throws {
+  @Test("Portable configuration preserves the layout and excludes both kinds of recent activity")
+  func roundTrip() throws {
     let firstDock = DockConfig(name: "Work")
     let secondDock = DockConfig(name: "Reference")
     let firstProfile = DockProfile(name: "Office", docks: [firstDock])
     let secondProfile = DockProfile(name: "Research", docks: [secondDock])
+    let recentURL = URL(fileURLWithPath: "/tmp/FreeDock Notes.txt")
     let record = RecentFileRecord(
-      path: "/tmp/FreeDock Notes.txt",
+      path: recentURL.path,
       displayName: "FreeDock Notes",
       lastOpenedAt: Date(timeIntervalSince1970: 42)
     )
-    var config = AppConfig(
+    let app = RecentApplicationRecord(
+      bundleIdentifier: "com.example.private", path: "/Applications/Private.app",
+      displayName: "Private", lastUsedAt: Date(timeIntervalSince1970: 43))
+    let config = AppConfig(
       profiles: [firstProfile, secondProfile],
       activeProfileID: secondProfile.id,
       recentFiles: [record],
+      recentApplications: [app],
       themes: [DockTheme(name: "Work Glass", dock: firstDock)],
       lockPositions: true
     )
-    config.recentApplications = [
-      RecentApplicationRecord(
-        bundleIdentifier: "com.example.private", path: "/Applications/Private.app",
-        displayName: "Private", lastUsedAt: Date(timeIntervalSince1970: 42))
-    ]
 
-    let portable = config.portableForExport
-    let decoded = try ConfigFileCodec.decode(ConfigFileCodec.encode(portable))
+    let data = try ConfigFileCodec.encode(config)
+    let json = String(decoding: data, as: UTF8.self)
+    #expect(!json.contains("FreeDock Notes"))
+    #expect(!json.contains("Private.app"))
+    #expect(!json.contains(app.bundleIdentifier))
+    let decoded = try ConfigFileCodec.decode(data)
 
-    #expect(portable.profiles.count == 2)
-    #expect(portable.recentFiles.isEmpty)
-    #expect(portable.recentApplications.isEmpty)
     #expect(decoded.profiles.map { $0.name } == ["Office", "Research"])
     #expect(
       decoded.profiles.flatMap { $0.docks }.map { $0.name }
-        == ["Work", "Reference"])
+        == ["Work", "Reference"]
+    )
     #expect(decoded.activeProfileID == secondProfile.id)
     #expect(decoded.recentFiles.isEmpty)
     #expect(decoded.recentApplications.isEmpty)
     #expect(decoded.themes.map(\.name) == ["Work Glass"])
     #expect(decoded.lockPositions)
+
+    let local = try ConfigFileCodec.decode(ConfigFileCodec.encodeForStorage(config))
+    #expect(local.recentFiles == [record])
+    #expect(local.recentApplications == [app])
+  }
+
+  @Test("Import keeps local activity with both current and legacy exports")
+  func importPreservesHistory() throws {
+    let local = AppConfig(
+      recentFiles: [RecentFileRecord(path: "/tmp/Local.txt", lastOpenedAt: .distantPast)],
+      recentApplications: [
+        RecentApplicationRecord(
+          bundleIdentifier: "com.example.local", path: "/Applications/Local.app",
+          displayName: "Local", lastUsedAt: .distantPast)
+      ])
+    var other = AppConfig(docks: [DockConfig(name: "Imported")])
+    other.recentFiles = [RecentFileRecord(path: "/tmp/Other.txt", lastOpenedAt: .distantPast)]
+    other.recentApplications = [
+      RecentApplicationRecord(
+        bundleIdentifier: "com.example.other", path: "/Applications/Other.app",
+        displayName: "Other", lastUsedAt: .distantPast)
+    ]
+    let legacy = try JSONEncoder().encode(other)
+    for data in [legacy, try ConfigFileCodec.encode(other)] {
+      let imported = try ConfigFileCodec.decodeForImport(data, keepingHistoryOf: local)
+      #expect(imported.docks.first?.name == "Imported")
+      #expect(imported.recentFiles == local.recentFiles)
+      #expect(imported.recentApplications == local.recentApplications)
+    }
+  }
+
+  @Test("Artwork-heavy configurations and profiles round-trip beyond the old 5 MiB limit")
+  func largePortableFiles() throws {
+    let icon = Data(repeating: 42, count: 49_977)
+    let items = (0..<84).map {
+      DockItem(kind: .application, path: "/Applications/Demo\($0).app", customIconData: icon)
+    }
+    let profile = DockProfile(name: "Work", docks: [DockConfig(name: "Apps", items: items)])
+    let configData = try ConfigFileCodec.encode(AppConfig(profiles: [profile]))
+    let archive = DockProfileArchive(profile: profile, shortcut: nil)
+    let profileData = try ProfileFileCodec.encode(archive)
+    #expect(configData.count > 5 * 1_024 * 1_024)
+    #expect(profileData.count > 5 * 1_024 * 1_024)
+    #expect(try ConfigFileCodec.decode(configData).profiles == [profile])
+    #expect(try ProfileFileCodec.decode(profileData).profile == profile)
+  }
+
+  @Test("Both exports reject oversized JSON after artwork is encoded")
+  func oversizedPortableFiles() throws {
+    // Base64 expands the raw bytes to the limit before any layout metadata is added.
+    let icon = Data(count: ConfigFileCodec.maximumByteCount / 4 * 3)
+    let item = DockItem(kind: .application, path: "/Applications/App.app", customIconData: icon)
+    let profile = DockProfile(name: "Work", docks: [DockConfig(name: "Apps", items: [item])])
+    #expect(throws: ConfigFileCodecError.fileTooLarge) {
+      try ConfigFileCodec.encode(AppConfig(profiles: [profile]))
+    }
+    #expect(throws: ProfileFileCodecError.fileTooLarge) {
+      try ProfileFileCodec.encode(DockProfileArchive(profile: profile, shortcut: nil))
+    }
+    #expect(throws: ProfileFileCodecError.fileTooLarge) {
+      try ProfileFileCodec.decode(Data(count: ProfileFileCodec.maximumByteCount + 1))
+    }
   }
 
   @Test("Duplicate item identifiers are refused")

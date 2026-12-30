@@ -165,8 +165,7 @@ struct AppConfig: Codable, Sendable {
 }
 
 extension AppConfig {
-  /// A configuration safe to share: recent files and applications live in
-  /// `freedock.history.json` and are never written into an export.
+  /// Strip activity history for export. Pinned paths and bookmarks remain part of the layout.
   var portableForExport: AppConfig {
     var copy = self
     copy.recentFiles = []

@@ -6,11 +6,9 @@ Security fixes are currently applied to the latest code on `main`.
 
 ## Reporting a Vulnerability
 
-Please do not open public issues for security vulnerabilities.
-
-Instead, report privately by email:
-
-- `horxiangneng123@gmail.com`
+[Report a vulnerability privately on GitHub](https://github.com/Rubyherp/FreeDock/security/advisories/new).
+Please keep security reports out of public issues and remove personal information
+from logs, screenshots and examples.
 
 Please include:
 

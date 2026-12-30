@@ -119,6 +119,8 @@ The launcher works without optional macOS permissions. Enable these in **Setting
 
 Window discovery and thumbnails stay on your Mac; thumbnails are cached in memory and never saved to disk. Recent Files tracks documents opened through FreeDock, keeps the 50 most recent, and can be cleared. The app has no networking code, analytics, telemetry, ads, accounts or paywalls.
 
+Configuration and profile exports exclude recent activity. Pinned paths and bookmarks can still reveal personal details. [Review your export before sharing it](docs/USAGE.md#sharing-an-export).
+
 Local builds are ad-hoc signed, so rebuilding may require granting window permissions again. [Configuration, recovery and signing →](docs/USAGE.md)
 
 ## Help and contribute

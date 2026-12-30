@@ -4,11 +4,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension AppDelegate {
+  private static let exportPrivacyNotice =
+    "Recent activity stays on this Mac. Review pinned paths, bookmarks and automation rules before sharing this file."
+
   func exportConfiguration() {
     saveAllPositions()
 
     let panel = NSSavePanel()
     panel.title = "Export FreeDock Configuration"
+    panel.message = Self.exportPrivacyNotice
     panel.prompt = "Export"
     panel.nameFieldStringValue = "FreeDock Configuration.json"
     panel.allowedContentTypes = [.json]
@@ -17,7 +21,7 @@ extension AppDelegate {
     guard panel.runModal() == .OK, let url = panel.url else { return }
 
     do {
-      let data = try ConfigFileCodec.encode(configManager.config.portableForExport)
+      let data = try ConfigFileCodec.encode(configManager.config)
       try data.write(to: url, options: .atomic)
     } catch {
       showConfigurationFileError(
@@ -39,7 +43,8 @@ extension AppDelegate {
 
     let imported: AppConfig
     do {
-      imported = try ConfigFileCodec.decode(Data(contentsOf: url))
+      imported = try ConfigFileCodec.decodeForImport(
+        Data(contentsOf: url), keepingHistoryOf: configManager.config)
     } catch {
       showConfigurationFileError(
         title: "Couldn’t Import Configuration",
@@ -139,6 +144,7 @@ extension AppDelegate {
 
     let panel = NSSavePanel()
     panel.title = "Export FreeDock Profile"
+    panel.message = Self.exportPrivacyNotice
     panel.prompt = "Export"
     panel.nameFieldStringValue = "\(profile.name) FreeDock Profile.json"
     panel.allowedContentTypes = [.json]
