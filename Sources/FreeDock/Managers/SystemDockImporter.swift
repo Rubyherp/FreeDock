@@ -36,16 +36,11 @@ enum SystemDockImporter {
   private static let persistentAppsKey = "persistent-apps"
 
   static func loadPinnedFolders() throws -> [URL] {
-    let value = CFPreferencesCopyAppValue(
-      "persistent-others" as CFString, preferencesDomain as CFString)
-    let fallbackURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-      "Library/Preferences/com.apple.dock.plist")
-    let fallback = (try? Data(contentsOf: fallbackURL)).flatMap {
-      try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
-    }
     guard
-      let tiles = (value as? [[String: Any]])
-        ?? (fallback?["persistent-others"] as? [[String: Any]])
+      let tiles = preferencesValue(
+        forKey: "persistent-others",
+        as: [[String: Any]].self
+      )
     else {
       throw SystemDockImportError.preferencesUnavailable
     }
@@ -178,13 +173,42 @@ enum SystemDockImporter {
   }
 
   private static func currentPersistentAppsValue() throws -> Any {
+    guard let value = preferencesValue(forKey: persistentAppsKey) else {
+      throw SystemDockImportError.preferencesUnavailable
+    }
+    return value
+  }
+
+  /// Reads `key` from the Dock preferences domain as-is, falling back to the
+  /// on-disk plist when CFPreferences has no value for it.
+  private static func preferencesValue(forKey key: String) -> Any? {
     if let value = CFPreferencesCopyAppValue(
-      persistentAppsKey as CFString,
+      key as CFString,
       preferencesDomain as CFString
     ) {
       return value
     }
+    return plistPreferencesValue(forKey: key)
+  }
 
+  /// Reads `key` from the Dock preferences domain as `type`, falling back to
+  /// the on-disk plist when CFPreferences holds no value of that type.
+  private static func preferencesValue<Value>(
+    forKey key: String,
+    as _: Value.Type
+  ) -> Value? {
+    if let value = CFPreferencesCopyAppValue(
+      key as CFString,
+      preferencesDomain as CFString
+    ),
+      let typed = value as? Value
+    {
+      return typed
+    }
+    return plistPreferencesValue(forKey: key) as? Value
+  }
+
+  private static func plistPreferencesValue(forKey key: String) -> Any? {
     let preferencesURL = FileManager.default.homeDirectoryForCurrentUser
       .appendingPathComponent("Library/Preferences")
       .appendingPathComponent("\(preferencesDomain).plist")
@@ -195,13 +219,11 @@ enum SystemDockImporter {
         options: [],
         format: nil
       ),
-      let dictionary = propertyList as? [String: Any],
-      let value = dictionary[persistentAppsKey]
+      let dictionary = propertyList as? [String: Any]
     else {
-      throw SystemDockImportError.preferencesUnavailable
+      return nil
     }
-
-    return value
+    return dictionary[key]
   }
 
   private static func fileURL(from value: Any?) -> URL? {
