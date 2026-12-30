@@ -257,87 +257,30 @@ enum DockWindowServerWindowExtractor {
     from rawWindows: [[String: Any]],
     matching processIdentifiers: Set<pid_t>
   ) -> [DockWindowServerWindow] {
-    rawWindows.enumerated().compactMap {
-      sourceOrder,
-      values in
+    DockWindowServerRow.rows(from: rawWindows).compactMap { row in
       guard
-        let processNumber =
-          values[kCGWindowOwnerPID as String]
-          as? NSNumber,
-        processIdentifiers.contains(
-          pid_t(processNumber.int32Value)
-        ),
-        let windowNumber =
-          values[kCGWindowNumber as String]
-          as? NSNumber,
-        let layerNumber =
-          values[kCGWindowLayer as String]
-          as? NSNumber,
-        layerNumber.intValue == 0,
-        hasDiscoverableSharingState(
-          values[kCGWindowSharingState as String]
-        ),
-        let frame = windowFrame(
-          values[kCGWindowBounds as String]
-        ),
+        let processIdentifier = row.processIdentifier,
+        processIdentifiers.contains(processIdentifier),
+        let windowID = row.windowID,
+        row.layer == 0,
+        row.isShareable,
+        let frame = row.frame,
         frame.width >= 80,
         frame.height >= 50,
-        (values[kCGWindowAlpha as String]
-          as? NSNumber)?.doubleValue ?? 1 > 0.01
+        row.alpha > 0.01
       else {
         return nil
       }
 
       return DockWindowServerWindow(
-        windowID: CGWindowID(
-          windowNumber.uint32Value
-        ),
-        processIdentifier: pid_t(
-          processNumber.int32Value
-        ),
-        title: values[kCGWindowName as String]
-          as? String,
+        windowID: windowID,
+        processIdentifier: processIdentifier,
+        title: row.title,
         frame: frame,
-        isOnScreen: (values[kCGWindowIsOnscreen as String]
-          as? NSNumber)?.boolValue ?? false,
-        sourceOrder: sourceOrder
+        isOnScreen: row.isOnScreen,
+        sourceOrder: row.sourceOrder
       )
     }
-  }
-
-  private static func hasDiscoverableSharingState(
-    _ value: Any?
-  ) -> Bool {
-    // Discovery and pixel capture have separate permission paths. Only
-    // an explicit `.none` is authoritative; a missing value must not hide
-    // an otherwise valid metadata-only window card.
-    guard let value else {
-      return true
-    }
-    guard
-      let sharingState =
-        (value as? NSNumber)?.uint32Value
-    else {
-      return false
-    }
-    return sharingState
-      != CGWindowSharingType.none.rawValue
-  }
-
-  private static func windowFrame(_ value: Any?) -> CGRect? {
-    guard let dictionary = value as? NSDictionary else {
-      return nil
-    }
-    var frame = CGRect.zero
-    guard
-      CGRectMakeWithDictionaryRepresentation(
-        dictionary,
-        &frame
-      )
-    else {
-      return nil
-    }
-    return frame
   }
 }
 

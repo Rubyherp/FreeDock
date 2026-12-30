@@ -93,4 +93,24 @@ struct DockPanelTests {
     #expect(options.contains(.enabledDuringMouseDrag))
     #expect(options.contains(.inVisibleRect))
   }
+
+  @Test("Panel anchors fall back to a 48-point square at the dock centre")
+  func panelAnchorFallsBackToDockCentre() {
+    _ = NSApplication.shared
+    let panel = DockPanel(
+      dockID: UUID(),
+      contentRect: NSRect(x: 100, y: 200, width: 200, height: 60)
+    )
+    defer { panel.tearDown() }
+    let sourceRect = NSRect(x: 150, y: 210, width: 20, height: 20)
+    let anchor = PanelAnchor.rect(
+      sourceRect: .zero,
+      sourceDock: panel
+    )
+
+    #expect(anchor.size == CGSize(width: 48, height: 48))
+    #expect(anchor.midX == panel.frame.midX)
+    #expect(anchor.midY == panel.frame.midY)
+    #expect(PanelAnchor.rect(sourceRect: sourceRect, sourceDock: panel) == sourceRect)
+  }
 }
