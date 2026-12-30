@@ -14,7 +14,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       .appendingPathComponent(".config/freedock.json")
   )
   let itemDragCoordinator = DockItemDragCoordinator()
-  var _lockPositions = false
+  var lockPositions = false
   var dockStates: [UUID: DockState] = [:]
   var preferencesStore: DockPreferencesStore?
   var preferencesWindowController: PreferencesWindowController?
@@ -34,9 +34,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   /// `rebuildMenu()` runs configureGlobalShortcutsIfNeeded() every time.
   var attemptedShortcutSettings: GlobalShortcutSettings?
   var shortcutRegistrationWarnings: [String: String] = [:]
-  var observesProfileAutomation = false
-  var displayAutomationFallback: (profileID: UUID, triggeredProfileID: UUID)?
-  var isActivatingDisplayAutomation = false
+  var displayAutomation = DisplayAutomationState()
   /// Display ids seen at the last topology change. `applicationDidChangeScreenParameters`
   /// also fires for resolution, scaling and arrangement changes; only a real
   /// connect/disconnect may fire the display automation rules.
@@ -82,7 +80,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_: Notification) {
-    _lockPositions = configManager.config.lockPositions
+    lockPositions = configManager.config.lockPositions
     let shouldPresentOnboarding = OnboardingLaunchPolicy.shouldPresent(
       loadedConfigurationFromDisk: configManager.loadedFromDisk,
       hasCompletedOnboarding: UserDefaults.standard.bool(
@@ -411,14 +409,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
-    let alert = NSAlert()
-    alert.alertStyle = .informational
-    alert.messageText = "Open Privacy Settings"
-    alert.informativeText = """
-      Open System Settings → Privacy & Security and select \(permission.title). On macOS 12, open System Preferences → Security & Privacy → Privacy.
-      """
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(
+      title: "Open Privacy Settings",
+      message: """
+        Open System Settings → Privacy & Security and select \(permission.title). On macOS 12, open System Preferences → Security & Privacy → Privacy.
+        """,
+      style: .informational
+    )
   }
 
   func handleDockManagementAction(_ action: DockManagementAction) {
@@ -483,7 +480,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let plan = DockItemPlanner.planAdding(urls: urls, to: dock.items)
         replaceDockItems(plan.items, for: dockID)
-      } catch { showConfigurationFileError(title: "Couldn’t Import Dock Folders", error: error) }
+      } catch { showFileOperationError(title: "Couldn’t Import Dock Folders", error: error) }
     case .replaceItems(let dockID, let items):
       if let previous = configManager.config.docks.first(where: { $0.id == dockID })?.items {
         if Set(previous.map(\.id)).isSubset(of: Set(items.map(\.id))) {
@@ -538,18 +535,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
-  func showTrashError(title: String, error: Error) {
-    showTrashError(title: title, message: error.localizedDescription)
-  }
-
   func showTrashError(title: String, message: String) {
-    let alert = NSAlert()
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .warning
-    alert.messageText = title
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(title: title, message: message, style: .warning)
   }
 
   func configureRecentApplicationTracking() {
@@ -597,7 +584,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     shortcutRegistrationWarnings = [:]
     let showHide = settings.showHideDocks
     let didRegisterShowHide = shortcutManager.register(
-      id: 1,
+      id: ShortcutRegistrationID.showHide,
       keyCode: showHide.keyCode,
       modifiers: showHide.modifiers
     ) { [weak self] in
@@ -605,7 +592,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     let quickLaunch = settings.quickLaunch
     let didRegisterQuickLaunch = shortcutManager.register(
-      id: 100,
+      id: ShortcutRegistrationID.quickLaunch,
       keyCode: quickLaunch.keyCode,
       modifiers: quickLaunch.modifiers
     ) { [weak self] in
@@ -626,7 +613,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         continue
       }
       let registered = shortcutManager.register(
-        id: UInt32(index + 1_000),
+        id: ShortcutRegistrationID.profile(index),
         keyCode: shortcut.keyCode,
         modifiers: shortcut.modifiers
       ) { [weak self] in
@@ -736,28 +723,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func suggestedDockName() -> String {
-    let existing = Set(configManager.config.docks.map { $0.name.lowercased() })
-    var number = 1
-    var candidate = "Dock \(number)"
-
-    while existing.contains(candidate.lowercased()) {
-      number += 1
-      candidate = "Dock \(number)"
-    }
-    return candidate
+    NameUniqueness.unique(
+      "Dock",
+      taken: configManager.config.docks.map(\.name),
+      numberedFrom: 1
+    )
   }
 
   func suggestedDuplicateName(for sourceName: String) -> String {
-    let existing = Set(configManager.config.docks.map { $0.name.lowercased() })
-    let base = "\(sourceName) Copy"
-    var candidate = base
-    var number = 2
-
-    while existing.contains(candidate.lowercased()) {
-      candidate = "\(base) \(number)"
-      number += 1
-    }
-    return candidate
+    NameUniqueness.unique(
+      "\(sourceName) Copy",
+      taken: configManager.config.docks.map(\.name)
+    )
   }
 
   func createInitialSeededDock() {
@@ -790,21 +767,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc func toggleDock(_ sender: NSMenuItem) {
     guard let id = sender.representedObject as? UUID else { return }
-    if let panel = dockPanels[id] {
-      endQuickLaunch(
-        ifDockID: id,
-        reactivatePreviousApplication: false
-      )
-      closeFolderStack(for: id)
-      cancelDockResizeWork(for: id)
-      pendingAutoHideUpdates.removeValue(forKey: id)
-      // A destroyed panel must not leave its window preview, its event monitors
-      // or a `.presented` hover session behind.
-      windowPreviewController.close(resetNativeController: true)
-      panel.tearDown()
-      dockPanels.removeValue(forKey: id)
-      dockStates.removeValue(forKey: id)
-      runtimeDisplayStates.removeValue(forKey: id)
+    if dockPanels[id] != nil {
+      tearDownDock(id)
     } else if let config = configManager.config.docks.first(where: { $0.id == id }) {
       showDock(config)
     }
@@ -869,30 +833,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func performDeleteDock(_ id: UUID) {
-    endQuickLaunch(
-      ifDockID: id,
-      reactivatePreviousApplication: false
-    )
-    closeFolderStack(for: id)
-    cancelDockResizeWork(for: id)
-    pendingAutoHideUpdates.removeValue(forKey: id)
-    // A destroyed panel must not leave its window preview, its event monitors
-    // or a `.presented` hover session behind.
-    windowPreviewController.close(resetNativeController: true)
-    dockPanels[id]?.tearDown()
-    dockPanels.removeValue(forKey: id)
-    dockStates.removeValue(forKey: id)
-    runtimeDisplayStates.removeValue(forKey: id)
+    tearDownDock(id)
     configManager.config.docks.removeAll(where: { $0.id == id })
     configManager.save()
     rebuildMenu()
   }
 
   @objc func toggleLockPositions() {
-    _lockPositions.toggle()
-    configManager.config.lockPositions = _lockPositions
+    lockPositions.toggle()
+    configManager.config.lockPositions = lockPositions
     for panel in dockPanels.values {
-      panel.setPositionLocked(_lockPositions)
+      panel.setPositionLocked(lockPositions)
     }
     configManager.save()
     rebuildMenu()
@@ -949,59 +900,40 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   func promptToRenameDock(_ id: UUID) {
     guard let idx = configManager.config.docks.firstIndex(where: { $0.id == id }) else { return }
-    var proposedValue = configManager.config.docks[idx].name
+    let currentName = configManager.config.docks[idx].name
 
-    while true {
-      let alert = NSAlert()
-      alert.icon = NSApp.applicationIconImage
-      alert.messageText = "Rename Dock"
-      alert.informativeText = "Enter a new name for the dock:"
+    guard
+      let proposedValue = promptForName(
+        title: "Rename Dock",
+        message: "Enter a new name for the dock:",
+        initialValue: currentName,
+        errorTitle: "Choose Another Dock Name",
+        validate: { proposedValue in
+          if proposedValue.isEmpty {
+            return "Dock names cannot be empty."
+          }
+          let isDuplicate = configManager.config.docks.contains {
+            $0.id != id
+              && $0.name.compare(
+                proposedValue,
+                options: [.caseInsensitive, .diacriticInsensitive]
+              ) == .orderedSame
+          }
+          if isDuplicate {
+            return "A dock named “\(proposedValue)” already exists in this profile."
+          }
+          return nil
+        }
+      )
+    else { return }
 
-      let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-      field.stringValue = proposedValue
-      field.selectText(nil)
-      alert.accessoryView = field
-
-      alert.addButton(withTitle: "Save")
-      alert.addButton(withTitle: "Cancel")
-      guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-      proposedValue = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-      if proposedValue.isEmpty {
-        showDockNameError("Dock names cannot be empty.")
-        continue
-      }
-
-      let isDuplicate = configManager.config.docks.contains {
-        $0.id != id
-          && $0.name.compare(
-            proposedValue,
-            options: [.caseInsensitive, .diacriticInsensitive]
-          ) == .orderedSame
-      }
-      if isDuplicate {
-        showDockNameError("A dock named “\(proposedValue)” already exists in this profile.")
-        continue
-      }
-
-      guard let currentIndex = configManager.config.docks.firstIndex(where: { $0.id == id }) else {
-        return
-      }
-      configManager.config.docks[currentIndex].name = proposedValue
-      dockStates[id]?.name = proposedValue
-      configManager.save()
-      rebuildMenu()
+    guard let currentIndex = configManager.config.docks.firstIndex(where: { $0.id == id }) else {
       return
     }
-  }
-
-  func showDockNameError(_ message: String) {
-    let alert = NSAlert()
-    alert.alertStyle = .informational
-    alert.messageText = "Choose Another Dock Name"
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    configManager.config.docks[currentIndex].name = proposedValue
+    dockStates[id]?.name = proposedValue
+    configManager.save()
+    rebuildMenu()
   }
 
   func duplicateDock(_ id: UUID) {
@@ -1051,11 +983,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: DockPanelDelegate {
-  var lockPositions: Bool {
-    get { _lockPositions }
-    set { _lockPositions = newValue }
-  }
-
   func dockPanelDidMove(_ panel: DockPanel) {
     windowPreviewController.close(
       forDockID: panel.dockID,

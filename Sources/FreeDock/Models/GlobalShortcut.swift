@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import Foundation
 
@@ -12,6 +13,15 @@ enum GlobalShortcutAction: String, Codable, CaseIterable, Sendable {
     case .quickLaunch:
       return "Quick Launch"
     }
+  }
+}
+
+enum ShortcutRegistrationID {
+  static let showHide: UInt32 = 1
+  static let quickLaunch: UInt32 = 100
+
+  static func profile(_ index: Int) -> UInt32 {
+    UInt32(index + 1_000)
   }
 }
 
@@ -53,6 +63,73 @@ struct GlobalShortcut: Codable, Equatable, Hashable, Sendable {
   static func keyName(for keyCode: UInt32) -> String? {
     keyNames[keyCode]
   }
+
+  /// The menu key equivalent for this shortcut's Carbon key code.
+  var menuKeyEquivalent: String? {
+    guard let keyName = Self.keyName(for: keyCode) else { return nil }
+    return Self.menuKeyEquivalent(for: keyName)
+  }
+
+  /// The AppKit modifier mask matching this shortcut's Carbon modifiers.
+  var menuModifierFlags: NSEvent.ModifierFlags {
+    var flags: NSEvent.ModifierFlags = []
+    if modifiers & UInt32(cmdKey) != 0 {
+      flags.insert(.command)
+    }
+    if modifiers & UInt32(optionKey) != 0 {
+      flags.insert(.option)
+    }
+    if modifiers & UInt32(controlKey) != 0 {
+      flags.insert(.control)
+    }
+    if modifiers & UInt32(shiftKey) != 0 {
+      flags.insert(.shift)
+    }
+    return flags
+  }
+
+  /// Applies this shortcut to a menu item's key equivalent and modifiers.
+  func configureMenuShortcut(_ item: NSMenuItem) {
+    guard let keyEquivalent = menuKeyEquivalent else { return }
+    item.keyEquivalent = keyEquivalent
+    item.keyEquivalentModifierMask = menuModifierFlags
+  }
+
+  /// The menu key equivalent for a Carbon key name (`keyName(for:)`).
+  static func menuKeyEquivalent(for keyName: String) -> String? {
+    if keyName.count == 1 {
+      return keyName.lowercased()
+    }
+    if keyName.hasPrefix("F"),
+      let number = Int(keyName.dropFirst()),
+      (1...12).contains(number),
+      let scalar = UnicodeScalar(0xF704 + number - 1)
+    {
+      return String(Character(scalar))
+    }
+
+    guard let value = specialKeyEquivalents[keyName],
+      let scalar = UnicodeScalar(value)
+    else { return nil }
+    return String(Character(scalar))
+  }
+
+  private static let specialKeyEquivalents: [String: UInt32] = [
+    "Space": 0x20,
+    "Return": 0x0D,
+    "Tab": 0x09,
+    "Delete": 0x08,
+    "Forward Delete": 0xF728,
+    "Escape": 0x1B,
+    "←": 0xF702,
+    "→": 0xF703,
+    "↑": 0xF700,
+    "↓": 0xF701,
+    "Home": 0xF729,
+    "End": 0xF72B,
+    "Page Up": 0xF72C,
+    "Page Down": 0xF72D,
+  ]
 
   private static let keyNames: [UInt32: String] = [
     UInt32(kVK_Space): "Space",
@@ -154,16 +231,21 @@ struct GlobalShortcutSettings: Codable, Equatable, Sendable {
   }
 
   func shortcut(for action: GlobalShortcutAction) -> GlobalShortcut {
-    switch action {
-    case .showHideDocks: return showHideDocks
-    case .quickLaunch: return quickLaunch
-    }
+    self[keyPath: Self.keyPath(for: action)]
   }
 
   mutating func set(_ shortcut: GlobalShortcut, for action: GlobalShortcutAction) {
+    self[keyPath: Self.keyPath(for: action)] = shortcut
+  }
+
+  /// Single key-path mapping driving both accessors, so a new action cannot be
+  /// wired into one and forgotten in the other.
+  private static func keyPath(
+    for action: GlobalShortcutAction
+  ) -> WritableKeyPath<GlobalShortcutSettings, GlobalShortcut> {
     switch action {
-    case .showHideDocks: showHideDocks = shortcut
-    case .quickLaunch: quickLaunch = shortcut
+    case .showHideDocks: \.showHideDocks
+    case .quickLaunch: \.quickLaunch
     }
   }
 

@@ -79,6 +79,24 @@ struct DockProfile: Codable, Identifiable, Equatable, Sendable {
   }
 }
 
+struct DisplayAutomationFallback: Equatable, Sendable {
+  var profileID: UUID
+  var triggeredProfileID: UUID
+}
+
+struct DisplayAutomationState: Equatable, Sendable {
+  var observesProfileAutomation = false
+  var fallback: DisplayAutomationFallback?
+  var isActivating = false
+}
+
+struct DisplayAutomationDecision: Equatable, Sendable {
+  var profileID: UUID
+  /// True when a display rule matched; the fallback must stay alive while the
+  /// matched profile activates, so `activateProfile` must not clear it.
+  var isRuleMatch: Bool
+}
+
 enum ProfileAutomationPlanner {
   static func matchingProfileID(
     triggerKind: ProfileAutomationTriggerKind,
@@ -92,5 +110,45 @@ enum ProfileAutomationPlanner {
           && rule.value.caseInsensitiveCompare(value) == .orderedSame
       })
     })?.id
+  }
+
+  /// Decides which profile to activate for the connected displays and updates
+  /// the fallback state. Returns nil when no profile should change.
+  static func displayAutomationTransition(
+    connectedDisplayIDs: [String],
+    profiles: [DockProfile],
+    activeProfileID: UUID,
+    state: inout DisplayAutomationState
+  ) -> DisplayAutomationDecision? {
+    for displayID in connectedDisplayIDs {
+      if let profileID = matchingProfileID(
+        triggerKind: .display,
+        value: displayID,
+        profiles: profiles
+      ) {
+        if let fallback = state.fallback {
+          state.fallback = DisplayAutomationFallback(
+            profileID: fallback.profileID,
+            triggeredProfileID: profileID
+          )
+        } else if profileID != activeProfileID {
+          state.fallback = DisplayAutomationFallback(
+            profileID: activeProfileID,
+            triggeredProfileID: profileID
+          )
+        }
+        return DisplayAutomationDecision(profileID: profileID, isRuleMatch: true)
+      }
+    }
+    if let fallback = state.fallback {
+      state.fallback = nil
+      if activeProfileID == fallback.triggeredProfileID {
+        return DisplayAutomationDecision(
+          profileID: fallback.profileID,
+          isRuleMatch: false
+        )
+      }
+    }
+    return nil
   }
 }
