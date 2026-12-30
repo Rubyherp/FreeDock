@@ -17,15 +17,15 @@ struct DockPreferencesPermissionIntegrationTests {
     let store = DockPreferencesStore(
       profiles: [profile],
       activeProfileID: profile.id,
-      onChange: { _, _ in },
-      onManagementAction: { _ in },
-      permissionSnapshot: { snapshot },
-      onPermissionAction: {
-        requestedPermissions.append($0)
-      },
-      onOpenPermissionSettings: {
-        openedSettings.append($0)
-      }
+      actions: DockPreferencesActions(
+        permissionSnapshot: { snapshot },
+        onPermissionAction: {
+          requestedPermissions.append($0)
+        },
+        onOpenPermissionSettings: {
+          openedSettings.append($0)
+        }
+      )
     )
 
     #expect(store.permissionState.snapshot == .checking)
