@@ -465,4 +465,27 @@ struct DockDisplayPlacementTests {
     let floating = CGRect(x: 600, y: 500, width: 420, height: 86)
     #expect(DockDisplayGeometry.snapped(floating, to: visible, distance: 15) == floating)
   }
+
+  @Test("Edge helpers dock, measure and hide frames per screen edge")
+  func edgeHelpersApplyPerEdge() {
+    let visibleFrame = CGRect(x: 100, y: 200, width: 800, height: 600)
+    let frame = CGRect(x: 350, y: 460, width: 300, height: 70)
+
+    let docked = DockScreenEdge.bottom.dockedFrame(frame, in: visibleFrame)
+    #expect(docked.minY == visibleFrame.minY)
+    #expect(docked.midX == frame.midX)
+
+    let hidden = DockScreenEdge.bottom.hiddenFrame(docked, in: visibleFrame)
+    #expect(hidden.maxY == visibleFrame.minY + DockDisplayGeometry.autoHideRevealThickness)
+
+    #expect(DockScreenEdge.left.dockedFrame(frame, in: visibleFrame).minX == visibleFrame.minX)
+    #expect(DockScreenEdge.right.dockedFrame(frame, in: visibleFrame).maxX == visibleFrame.maxX)
+    #expect(DockScreenEdge.top.dockedFrame(frame, in: visibleFrame).maxY == visibleFrame.maxY)
+
+    #expect(DockScreenEdge.bottom.distance(from: docked, in: visibleFrame) == 0)
+    #expect(
+      DockScreenEdge.top.distance(from: frame, in: visibleFrame)
+        == abs(frame.maxY - visibleFrame.maxY)
+    )
+  }
 }

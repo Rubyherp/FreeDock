@@ -19,20 +19,21 @@ class DockContainerView: NSView {
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
+    configureRevealIndicatorLayer()
+  }
+
+  required init?(coder: NSCoder) {
+    super.init(coder: coder)
+    configureRevealIndicatorLayer()
+  }
+
+  private func configureRevealIndicatorLayer() {
     wantsLayer = true
     revealIndicatorLayer.opacity = 0
     revealIndicatorLayer.borderWidth = 0.5
     revealIndicatorLayer.shadowOpacity = 0.16
     revealIndicatorLayer.shadowRadius = 3
     revealIndicatorLayer.shadowOffset = CGSize(width: 0, height: 1)
-    revealIndicatorLayer.zPosition = 1_000
-    layer?.addSublayer(revealIndicatorLayer)
-    updateRevealAppearance()
-  }
-
-  required init?(coder: NSCoder) {
-    super.init(coder: coder)
-    wantsLayer = true
     revealIndicatorLayer.zPosition = 1_000
     layer?.addSublayer(revealIndicatorLayer)
     updateRevealAppearance()

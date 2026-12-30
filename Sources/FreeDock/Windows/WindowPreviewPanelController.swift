@@ -133,18 +133,6 @@ final class WindowPreviewPanelController {
   private weak var sourceDock: DockPanel?
   private var windows: [DockApplicationWindow] = []
   private let thumbnailModel = WindowPreviewThumbnailModel()
-  private var thumbnails: [DockApplicationWindow.ID: NSImage] {
-    get { thumbnailModel.images }
-    set { thumbnailModel.images = newValue }
-  }
-  private var thumbnailLoadingIDs: Set<DockApplicationWindow.ID> {
-    get { thumbnailModel.loading }
-    set { thumbnailModel.loading = newValue }
-  }
-  private var thumbnailUnavailableIDs: Set<DockApplicationWindow.ID> {
-    get { thumbnailModel.unavailable }
-    set { thumbnailModel.unavailable = newValue }
-  }
   private var openWorkItem: DispatchWorkItem?
   private var closeWorkItem: DispatchWorkItem?
   private var refreshTask: Task<Void, Never>?
@@ -153,10 +141,9 @@ final class WindowPreviewPanelController {
   private var thumbnailTask: Task<Void, Never>?
   private var hostingView: WindowPreviewHostingView<WindowPreviewView>?
   private var autoHideToken: UUID?
-  // `nonisolated(unsafe)` only so `deinit` can uninstall the monitors this
-  // object owns; every other access stays on the main actor.
-  nonisolated(unsafe) private var localEventMonitor: Any?
-  nonisolated(unsafe) private var globalEventMonitor: Any?
+  /// Owns the local and global dismiss monitors; its deinit removes them, so
+  /// a released controller never leaves event taps behind.
+  private let dismissMonitor = PanelDismissMonitor()
   private var isExplicitPresentation = false
   private var keyboardSelection =
     WindowPreviewKeyboardSelection()
@@ -223,9 +210,9 @@ final class WindowPreviewPanelController {
       thumbnailTask?.cancel()
       thumbnailTask = nil
       applicationWindows.clearThumbnailCache()
-      thumbnails = [:]
-      thumbnailLoadingIDs = []
-      thumbnailUnavailableIDs = []
+      thumbnailModel.images = [:]
+      thumbnailModel.loading = []
+      thumbnailModel.unavailable = []
       if panel.isVisible,
         let target,
         let sessionID = hoverState.session?.id
@@ -414,9 +401,9 @@ final class WindowPreviewPanelController {
     target = nil
     sourceDock = nil
     windows = []
-    thumbnails = [:]
-    thumbnailLoadingIDs = []
-    thumbnailUnavailableIDs = []
+    thumbnailModel.images = [:]
+    thumbnailModel.loading = []
+    thumbnailModel.unavailable = []
     isExplicitPresentation = false
     keyboardSelection = WindowPreviewKeyboardSelection()
     if resetNativeController {
@@ -670,9 +657,9 @@ final class WindowPreviewPanelController {
     thumbnailTask?.cancel()
     guard let target else { return }
     guard applicationWindows.isScreenCaptureTrusted else {
-      thumbnails = [:]
-      thumbnailLoadingIDs = []
-      thumbnailUnavailableIDs = []
+      thumbnailModel.images = [:]
+      thumbnailModel.loading = []
+      thumbnailModel.unavailable = []
       if panel.isVisible {
         configurePanelContent(
           target: target,
@@ -683,18 +670,18 @@ final class WindowPreviewPanelController {
     }
 
     let requestedWindows = windows
-    thumbnailLoadingIDs = Set(
+    thumbnailModel.loading = Set(
       requestedWindows
         .filter {
           $0.captureWindowID != nil
-            && thumbnails[$0.id] == nil
+            && thumbnailModel.images[$0.id] == nil
         }
         .map(\.id)
     )
-    thumbnailUnavailableIDs.subtract(
-      thumbnailLoadingIDs
+    thumbnailModel.unavailable.subtract(
+      thumbnailModel.loading
     )
-    thumbnailUnavailableIDs.formUnion(
+    thumbnailModel.unavailable.formUnion(
       requestedWindows
         .filter { $0.captureWindowID == nil }
         .map(\.id)
@@ -730,12 +717,12 @@ final class WindowPreviewPanelController {
               group.cancelAll()
               return
             }
-            self.thumbnailLoadingIDs.remove(result.id)
+            self.thumbnailModel.loading.remove(result.id)
             if let image = result.image {
-              self.thumbnails[result.id] = image
-              self.thumbnailUnavailableIDs.remove(result.id)
+              self.thumbnailModel.images[result.id] = image
+              self.thumbnailModel.unavailable.remove(result.id)
             } else {
-              self.thumbnailUnavailableIDs.insert(result.id)
+              self.thumbnailModel.unavailable.insert(result.id)
             }
           }
         }
@@ -800,22 +787,16 @@ final class WindowPreviewPanelController {
 
   private func positionPanel() {
     guard let target, let sourceDock else { return }
-    let sourceRect =
-      target.sourceRect.isEmpty
-      ? CGRect(
-        x: sourceDock.frame.midX - 24,
-        y: sourceDock.frame.midY - 24,
-        width: 48,
-        height: 48
+    let sourceRect = PanelAnchor.rect(
+      sourceRect: target.sourceRect,
+      sourceDock: sourceDock
+    )
+    guard
+      let screen = PanelAnchor.screen(
+        containing: sourceRect,
+        sourceDock: sourceDock
       )
-      : target.sourceRect
-    let screen =
-      NSScreen.screens.first {
-        $0.frame.contains(
-          CGPoint(x: sourceRect.midX, y: sourceRect.midY)
-        )
-      } ?? sourceDock.screen ?? NSScreen.main
-    guard let screen else { return }
+    else { return }
 
     let placement = WindowPreviewPanelGeometry.placement(
       size: preferredPanelSize,
@@ -991,15 +972,15 @@ final class WindowPreviewPanelController {
           }
         )
         let currentIDs = Set(query.windows.map(\.id))
-        self.thumbnails = self.thumbnails.filter {
+        self.thumbnailModel.images = self.thumbnailModel.images.filter {
           currentIDs.contains($0.key)
             && previousCaptureIDs[$0.key]
               == newCaptureIDs[$0.key]
         }
-        self.thumbnailLoadingIDs.formIntersection(
+        self.thumbnailModel.loading.formIntersection(
           currentIDs
         )
-        self.thumbnailUnavailableIDs
+        self.thumbnailModel.unavailable
           .formIntersection(currentIDs)
         self.configurePanelContent(
           target: target,
@@ -1015,49 +996,34 @@ final class WindowPreviewPanelController {
   }
 
   private func installEventMonitors() {
-    guard localEventMonitor == nil,
-      globalEventMonitor == nil
-    else {
-      return
-    }
-
     let monitoredSessionID = hoverState.session?.id
-    localEventMonitor = NSEvent.addLocalMonitorForEvents(
-      matching: [
-        .keyDown,
-        .leftMouseDown,
-        .rightMouseDown,
-      ]
-    ) { [weak self] event in
-      guard let self else { return event }
-      if event.type == .keyDown {
-        return self.handleKeyboardEvent(
-          event,
-          monitoredSessionID: monitoredSessionID
-        ) ? nil : event
-      }
-      guard
-        event.type == .leftMouseDown
-          || event.type == .rightMouseDown,
-        event.window !== self.panel
-      else {
+    dismissMonitor.install(
+      localHandler: { [weak self] event in
+        guard let self else { return event }
+        if event.type == .keyDown {
+          return self.handleKeyboardEvent(
+            event,
+            monitoredSessionID: monitoredSessionID
+          ) ? nil : event
+        }
+        guard
+          event.type == .leftMouseDown
+            || event.type == .rightMouseDown,
+          event.window !== self.panel
+        else {
+          return event
+        }
+        let point =
+          event.window.map {
+            $0.convertPoint(toScreen: event.locationInWindow)
+          } ?? NSEvent.mouseLocation
+        if self.target?.sourceRect.contains(point) == true {
+          return event
+        }
+        self.close(resetNativeController: false)
         return event
-      }
-      let point =
-        event.window.map {
-          $0.convertPoint(toScreen: event.locationInWindow)
-        } ?? NSEvent.mouseLocation
-      if self.target?.sourceRect.contains(point) == true {
-        return event
-      }
-      self.close(resetNativeController: false)
-      return event
-    }
-
-    globalEventMonitor = NSEvent.addGlobalMonitorForEvents(
-      matching: [.leftMouseDown, .rightMouseDown]
-    ) { [weak self] _ in
-      Task { @MainActor [weak self] in
+      },
+      globalHandler: { [weak self] in
         guard let self,
           WindowPreviewPanelEventPolicy
             .shouldCloseForGlobalClick(
@@ -1071,24 +1037,13 @@ final class WindowPreviewPanelController {
         }
         self.close(resetNativeController: false)
       }
-    }
+    )
   }
 
   private func removeEventMonitors() {
-    if let localEventMonitor {
-      NSEvent.removeMonitor(localEventMonitor)
-      self.localEventMonitor = nil
-    }
-    if let globalEventMonitor {
-      NSEvent.removeMonitor(globalEventMonitor)
-      self.globalEventMonitor = nil
-    }
+    dismissMonitor.remove()
   }
 
-  deinit {
-    if let localEventMonitor { NSEvent.removeMonitor(localEventMonitor) }
-    if let globalEventMonitor { NSEvent.removeMonitor(globalEventMonitor) }
-  }
 }
 
 private struct PreviewThumbnailResult: @unchecked Sendable {
