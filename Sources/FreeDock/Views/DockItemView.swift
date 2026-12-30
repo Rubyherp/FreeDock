@@ -17,21 +17,6 @@ enum DockApplicationHoverTooltip {
   }
 }
 
-extension View {
-  @ViewBuilder
-  fileprivate func optionalAccessibilityAction(
-    named name: String,
-    isEnabled: Bool,
-    action: @escaping () -> Void
-  ) -> some View {
-    if isEnabled {
-      accessibilityAction(named: Text(name), action)
-    } else {
-      self
-    }
-  }
-}
-
 struct DockItemView: View {
   let item: DockItem
   let iconSize: Double
@@ -496,18 +481,7 @@ struct DockItemView: View {
   }
 
   private var resolvedFolderOptions: FolderStackOptions {
-    var options =
-      item.folderOptions
-      ?? item.smartStackSource?.defaultOptions
-      ?? FolderStackOptions()
-    if item.smartStackSource == .recentFiles {
-      options.showHiddenFiles = false
-    } else if options.sortOrder == .recentlyOpened {
-      options.sortOrder =
-        item.smartStackSource?.defaultOptions.sortOrder
-        ?? .name
-    }
-    return options
+    FolderStackOptions.normalized(for: item)
   }
 
   private var showHiddenFilesBinding: Binding<Bool> {

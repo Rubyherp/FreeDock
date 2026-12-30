@@ -46,8 +46,7 @@ extension DockPreferencesView {
         description:
           "Share “\(store.activeProfileName)” with its docks, automation rules, custom artwork, and shortcut.",
         buttonTitle: "Export…",
-        scope: .profile,
-        pane: .backups
+        rowScope: PreferencesRowScope(scope: .profile, pane: .backups)
       ) {
         store.perform(.exportActiveProfile)
       }
@@ -58,8 +57,7 @@ extension DockPreferencesView {
         title: "Import profile",
         description: "Add one profile without replacing your existing profiles or local history.",
         buttonTitle: "Import…",
-        scope: .profile,
-        pane: .backups
+        rowScope: PreferencesRowScope(scope: .profile, pane: .backups)
       ) {
         store.perform(.importProfile)
       }

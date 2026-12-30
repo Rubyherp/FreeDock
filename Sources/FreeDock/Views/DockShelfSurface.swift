@@ -21,7 +21,7 @@ struct DockShelfSurface: View {
         material
         shape.fill(Color.primary.opacity(0.025))
       } else {
-        shape.fill(fillColor)
+        shape.fill(appearance.fillColor)
       }
     }
     .opacity(reduceTransparency ? 1 : opacity)
@@ -40,14 +40,6 @@ struct DockShelfSurface: View {
     case .light: shape.fill(.ultraThinMaterial)
     case .regular: shape.fill(.thinMaterial)
     case .strong: shape.fill(.regularMaterial)
-    }
-  }
-
-  private var fillColor: Color {
-    switch appearance {
-    case .glass: return Color(nsColor: .windowBackgroundColor)
-    case .light: return Color(red: 0.97, green: 0.97, blue: 0.98)
-    case .dark: return Color(red: 0.13, green: 0.13, blue: 0.15)
     }
   }
 

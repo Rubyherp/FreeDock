@@ -22,8 +22,7 @@ extension DockPreferencesView {
         description: "Apply these settings to every other dock in this profile.",
         buttonTitle: "Copy…",
         isDisabled: !store.canCopySelectedDockSettings,
-        scope: .profile,
-        pane: .behavior
+        rowScope: PreferencesRowScope(scope: .profile, pane: .behavior)
       ) {
         store.perform(.copyDockSettingsToAll(dock.id))
       }
