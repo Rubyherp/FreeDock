@@ -14,6 +14,7 @@ struct FolderStackView: View {
 
   @Environment(\.accessibilityReduceTransparency)
   private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @State private var options: FolderStackOptions
   @State private var snapshot: FolderStackSnapshot?
   @State private var errorMessage: String?
@@ -106,6 +107,7 @@ struct FolderStackView: View {
   var body: some View {
     GeometryReader { geometry in
       let layout = LayoutMetrics(availableSize: geometry.size)
+      let increased = colorSchemeContrast == .increased
 
       VStack(spacing: 0) {
         header(layout: layout)
@@ -129,7 +131,9 @@ struct FolderStackView: View {
           cornerRadius: layout.cornerRadius,
           style: .continuous
         )
-        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+        .strokeBorder(
+          Color.primary.opacity(increased ? 0.28 : 0.10),
+          lineWidth: increased ? 1 : 0.5)
       }
       .shadow(color: .black.opacity(0.16), radius: 16, y: 6)
       .padding(layout.outerPadding)

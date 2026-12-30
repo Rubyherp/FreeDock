@@ -29,8 +29,7 @@ extension DockPreferencesView {
         List {
           ForEach(dock.items) { item in
             HStack {
-              Image(nsImage: DockItemPresentation.resolve(item).icon)
-                .resizable().frame(width: 24, height: 24)
+              DockItemIconView(item: item, size: 24)
               TextField(
                 "Label",
                 text: Binding(
