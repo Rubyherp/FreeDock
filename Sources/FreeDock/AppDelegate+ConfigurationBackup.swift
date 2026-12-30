@@ -17,7 +17,7 @@ extension AppDelegate {
     guard panel.runModal() == .OK, let url = panel.url else { return }
 
     do {
-      let data = try ConfigFileCodec.encode(configManager.config)
+      let data = try ConfigFileCodec.encode(configManager.config.portableForExport)
       try data.write(to: url, options: .atomic)
     } catch {
       showConfigurationFileError(
@@ -65,6 +65,8 @@ extension AppDelegate {
     configManager.saveNow()
     closeAllDockPanels()
     configManager.config = imported
+    // Undo closures captured the previous configuration; drop them with it.
+    actionUndoManager.removeAllActions()
     _lockPositions = imported.lockPositions
     configureRecentApplicationTracking()
     configManager.saveNow()
@@ -102,6 +104,8 @@ extension AppDelegate {
         restoreDocks()
         return
       }
+      // Undo closures captured the previous configuration; drop them with it.
+      actionUndoManager.removeAllActions()
       _lockPositions = configManager.config.lockPositions
       configureRecentApplicationTracking()
       configureProfileAutomation()
@@ -196,6 +200,8 @@ extension AppDelegate {
       }
     }
     configManager.config.activeProfileID = imported.id
+    // Undo closures captured the previous configuration; drop them with it.
+    actionUndoManager.removeAllActions()
     restoreDocks()
     configManager.save()
     rebuildMenu()
