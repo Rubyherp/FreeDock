@@ -73,11 +73,15 @@ extension AppDelegate {
     guard alert.runModal() == .alertSecondButtonReturn else { return }
 
     let previousActiveProfileID = configManager.config.activeProfileID
+    let deletedShortcut = configManager.config.globalShortcuts.shortcut(
+      forProfile: profile.id
+    )
     registerUndo("Delete Profile") { target in
       target.restoreDeletedProfile(
         profile,
         at: index,
-        activeProfileID: previousActiveProfileID
+        activeProfileID: previousActiveProfileID,
+        shortcut: deletedShortcut
       )
     }
     saveAllPositions()
@@ -96,7 +100,8 @@ extension AppDelegate {
   func restoreDeletedProfile(
     _ profile: DockProfile,
     at requestedIndex: Int,
-    activeProfileID: UUID
+    activeProfileID: UUID,
+    shortcut: GlobalShortcut?
   ) {
     guard
       !configManager.config.profiles.contains(where: {
@@ -110,6 +115,13 @@ extension AppDelegate {
     configManager.config.globalShortcuts.reconcileProfiles(
       configManager.config.profiles
     )
+    if let shortcut {
+      var candidate = configManager.config.globalShortcuts
+      candidate.setProfileShortcut(shortcut, for: profile.id)
+      if candidate.validationError() == nil {
+        configManager.config.globalShortcuts = candidate
+      }
+    }
     configManager.config.activeProfileID = activeProfileID
     restoreDocks()
     configManager.save()
