@@ -209,7 +209,7 @@ actor ConfigDiskWriter {
           error.localizedDescription
         )
       }
-      let data = try ConfigFileCodec.encode(outgoing)
+      let data = try ConfigFileCodec.encodeForStorage(outgoing)
       try FileManager.default.createDirectory(
         at: configPath.deletingLastPathComponent(),
         withIntermediateDirectories: true

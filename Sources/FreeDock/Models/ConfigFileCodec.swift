@@ -14,7 +14,8 @@ enum ConfigFileCodecError: LocalizedError, Equatable {
     case .emptyFile:
       return "The selected file is empty."
     case .fileTooLarge:
-      return "The selected file is too large to be a FreeDock configuration."
+      return "Configurations are limited to \(ConfigFileCodec.maximumMiB) MiB. "
+        + "Try exporting individual profiles or removing custom icons."
     case .unsupportedVersion(let version):
       return
         "This configuration uses format version \(version), which this version of FreeDock cannot import."
@@ -31,16 +32,34 @@ enum ConfigFileCodecError: LocalizedError, Equatable {
 }
 
 enum ConfigFileCodec {
-  static let maximumByteCount = 5 * 1_024 * 1_024
+  // Portable files embed artwork. Apply the same limit before writing and reading.
+  static let maximumMiB = 16
+  static let maximumByteCount = maximumMiB * 1_024 * 1_024
 
   private struct Header: Decodable {
     let formatVersion: Int?
   }
 
   static func encode(_ config: AppConfig) throws -> Data {
+    try encodeForStorage(config.portableForExport)
+  }
+
+  // Local saves can include history when the separate history file cannot be used.
+  static func encodeForStorage(_ config: AppConfig) throws -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    return try encoder.encode(config)
+    let data = try encoder.encode(config)
+    guard data.count <= maximumByteCount else { throw ConfigFileCodecError.fileTooLarge }
+    return data
+  }
+
+  static func decodeForImport(_ data: Data, keepingHistoryOf current: AppConfig) throws -> AppConfig
+  {
+    // Older exports contain the sender's history. Neither replace nor clear local activity.
+    var imported = try decode(data)
+    imported.recentFiles = current.recentFiles
+    imported.recentApplications = current.recentApplications
+    return imported
   }
 
   static func decode(_ data: Data) throws -> AppConfig {
