@@ -20,7 +20,9 @@ struct LocalStorageReliabilityTests {
     let manager = ConfigManager(configPath: path)
     manager.config = AppConfig(docks: [DockConfig(name: "Original")])
     manager.saveImmediately()
-    manager.config.docks[0].name = "Edited"
+    var originalDock = try #require(manager.config.docks.first)
+    originalDock.name = "Edited"
+    manager.config.docks = [originalDock]
     manager.saveImmediately()
     let configData = try Data(contentsOf: path)
     let backup = path.appendingPathExtension("bak")
@@ -59,11 +61,16 @@ struct LocalStorageReliabilityTests {
         atPath: ConfigLocalStorage.iconsURL(for: path).path
       ).count == 1)
     let loaded = ConfigManager.load(from: path)
-    #expect(loaded.docks[0].items[0].customIconData == icon)
+    let loadedDock = try #require(loaded.docks.first)
+    let loadedItem = try #require(loadedDock.items.first)
+    #expect(loadedItem.customIconData == icon)
     let portable = try ConfigFileCodec.encode(loaded)
     #expect(String(decoding: portable, as: UTF8.self).contains("customIconData"))
     #expect(!String(decoding: portable, as: UTF8.self).contains("customIconReference"))
-    #expect(try ConfigFileCodec.decode(portable).docks[0].items[0].customIconData == icon)
+    let decodedPortable = try ConfigFileCodec.decode(portable)
+    let portableDock = try #require(decodedPortable.docks.first)
+    let portableItem = try #require(portableDock.items.first)
+    #expect(portableItem.customIconData == icon)
   }
 
   @Test("Pinned document bookmarks follow Finder-style renames while the app is running")
@@ -110,6 +117,31 @@ struct LocalStorageReliabilityTests {
     #expect(TrashController.emptyTrash(in: [selected]).isEmpty)
     #expect(try FileManager.default.contentsOfDirectory(atPath: selected.path).isEmpty)
     #expect(FileManager.default.fileExists(atPath: other.appendingPathComponent("file.txt").path))
+  }
+
+  @MainActor
+  @Test("Recent history survives a failed history-file write")
+  func historySurvivesHistoryWriteFailure() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "fd-history-failure-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appendingPathComponent("freedock.json")
+    // A directory where the history file should be makes the atomic write throw.
+    try FileManager.default.createDirectory(
+      at: ConfigLocalStorage.historyURL(for: path), withIntermediateDirectories: true)
+
+    let manager = ConfigManager(configPath: path)
+    var config = AppConfig(docks: [DockConfig(name: "Work")])
+    config.recentFiles = [
+      RecentFileRecord(path: "/tmp/a.txt", displayName: "a.txt", lastOpenedAt: Date())
+    ]
+    manager.config = config
+    manager.saveNow()
+    await manager.waitForPendingSave()
+
+    let loaded = ConfigManager.load(from: path)
+    #expect(loaded.recentFiles.map(\.path) == ["/tmp/a.txt"])
   }
 
   @Test("Magnification is bounded and continuous across former cell boundaries")

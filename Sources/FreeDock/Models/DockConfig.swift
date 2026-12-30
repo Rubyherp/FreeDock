@@ -230,8 +230,21 @@ struct DockConfig: Codable, Identifiable, Equatable, Sendable {
       to: Self.iconSizeRange
     )
     // Items are decoded one element at a time so a single malformed entry is
-    // skipped instead of failing the whole config.
-    items = container.tolerantArray(DockItem.self, forKey: .items)
+    // skipped instead of failing the whole config. Tolerance has a floor: a
+    // present-but-unreadable items list must fail the decode instead of becoming
+    // an empty dock.
+    switch container.tolerantArrayOutcome(DockItem.self, forKey: .items) {
+    case .absent:
+      items = []
+    case .decoded(let decodedItems):
+      items = decodedItems
+    case .corrupt:
+      throw DecodingError.dataCorruptedError(
+        forKey: .items,
+        in: container,
+        debugDescription: "items key present but no item could be decoded"
+      )
+    }
     autoHideWhenDocked =
       try container.decodeIfPresent(Bool.self, forKey: .autoHideWhenDocked) ?? true
     magnificationEnabled =

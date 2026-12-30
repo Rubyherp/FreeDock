@@ -43,7 +43,8 @@ enum ProfileFileCodecError: LocalizedError, Equatable {
     case .emptyFile:
       return "The selected profile file is empty."
     case .fileTooLarge:
-      return "The selected profile file is too large."
+      return "Profiles are limited to \(ConfigFileCodec.maximumMiB) MiB. "
+        + "Try removing custom icons before exporting."
     case .unsupportedVersion(let version):
       return "This profile uses unsupported format version \(version)."
     case .duplicateDock:
@@ -60,7 +61,9 @@ enum ProfileFileCodec {
   static func encode(_ archive: DockProfileArchive) throws -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    return try encoder.encode(archive)
+    let data = try encoder.encode(archive)
+    guard data.count <= maximumByteCount else { throw ProfileFileCodecError.fileTooLarge }
+    return data
   }
 
   static func decode(_ data: Data) throws -> DockProfileArchive {

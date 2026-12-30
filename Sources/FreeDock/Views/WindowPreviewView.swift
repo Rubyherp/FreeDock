@@ -60,9 +60,11 @@ struct WindowPreviewView: View {
   private var reduceTransparency
   @Environment(\.accessibilityReduceMotion)
   private var reduceMotion
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @State private var hoveredWindowID: DockApplicationWindow.ID?
 
   var body: some View {
+    let increased = colorSchemeContrast == .increased
     VStack(alignment: .leading, spacing: 9) {
       header
 
@@ -109,7 +111,10 @@ struct WindowPreviewView: View {
         cornerRadius: 14,
         style: .continuous
       )
-      .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+      .strokeBorder(
+        Color.primary.opacity(increased ? 0.28 : 0.10),
+        lineWidth: increased ? 1 : 0.5
+      )
     }
     .shadow(color: .black.opacity(0.16), radius: 16, y: 6)
     .contentShape(Rectangle())

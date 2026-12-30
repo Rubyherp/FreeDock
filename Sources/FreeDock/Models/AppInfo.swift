@@ -61,9 +61,9 @@ struct AppInfo {
     return resolved
   }
 
-  /// Hermes installs a setup launcher that opens a separately bundled runtime.
-  /// Keep this alias explicit: a `.setup` suffix alone does not establish that
-  /// another application is the launch target.
+  /// The Hermes app ships a setup build under a second bundle identifier. Both
+  /// ids resolve to the same running application, so matching on either one is
+  /// deliberate; nothing else in AppInfo special-cases a product.
   static func launchTargetBundleID(from bundleID: String) -> String {
     bundleID == "com.nousresearch.hermes.setup"
       ? "com.nousresearch.hermes" : bundleID

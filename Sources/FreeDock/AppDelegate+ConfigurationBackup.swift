@@ -4,11 +4,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension AppDelegate {
+  private static let exportPrivacyNotice =
+    "Recent activity stays on this Mac. Review pinned paths, bookmarks and automation rules before sharing this file."
+
   func exportConfiguration() {
     saveAllPositions()
 
     let panel = NSSavePanel()
     panel.title = "Export FreeDock Configuration"
+    panel.message = Self.exportPrivacyNotice
     panel.prompt = "Export"
     panel.nameFieldStringValue = "FreeDock Configuration.json"
     panel.allowedContentTypes = [.json]
@@ -39,7 +43,8 @@ extension AppDelegate {
 
     let imported: AppConfig
     do {
-      imported = try ConfigFileCodec.decode(Data(contentsOf: url))
+      imported = try ConfigFileCodec.decodeForImport(
+        Data(contentsOf: url), keepingHistoryOf: configManager.config)
     } catch {
       showConfigurationFileError(
         title: "Couldn’t Import Configuration",
@@ -65,6 +70,8 @@ extension AppDelegate {
     configManager.saveNow()
     closeAllDockPanels()
     configManager.config = imported
+    // Undo closures captured the previous configuration; drop them with it.
+    actionUndoManager.removeAllActions()
     _lockPositions = imported.lockPositions
     configureRecentApplicationTracking()
     configManager.saveNow()
@@ -102,6 +109,8 @@ extension AppDelegate {
         restoreDocks()
         return
       }
+      // Undo closures captured the previous configuration; drop them with it.
+      actionUndoManager.removeAllActions()
       _lockPositions = configManager.config.lockPositions
       configureRecentApplicationTracking()
       configureProfileAutomation()
@@ -135,6 +144,7 @@ extension AppDelegate {
 
     let panel = NSSavePanel()
     panel.title = "Export FreeDock Profile"
+    panel.message = Self.exportPrivacyNotice
     panel.prompt = "Export"
     panel.nameFieldStringValue = "\(profile.name) FreeDock Profile.json"
     panel.allowedContentTypes = [.json]
@@ -196,6 +206,8 @@ extension AppDelegate {
       }
     }
     configManager.config.activeProfileID = imported.id
+    // Undo closures captured the previous configuration; drop them with it.
+    actionUndoManager.removeAllActions()
     restoreDocks()
     configManager.save()
     rebuildMenu()

@@ -15,20 +15,20 @@ make run
 
 ```bash
 make lint   # swift format lint --recursive --strict Sources Tests
-make ci     # lint + swift test
+make ci     # lint + whitespace + test
 ```
 
 ## What CI checks
 
 Every pull request runs two required checks — `Lint` and `Test` — and `main`
 cannot be pushed to directly, force-pushed, or deleted (see
-[`main protection`](ruleset-main.json)). `Package` additionally builds and
+[`main protection`](.github/ruleset-main.json)). A PR also runs an advisory
+`Intel build` job on `macos-15-intel`, and the `Test` job uploads a coverage
+report artifact (neither is required). `Package` additionally builds and
 validates the universal app bundle, but only on `main` and on `v*` tags, because
-that build is the slowest step and a pull request does not need a release
-artifact.
+that build is the slowest step and a pull request does not need a release artifact.
 
-The suite is fast (368 tests, well under a second). If it feels slow, the build
-is the cost, not the tests.
+Use the Swift Testing summary at the end of the run for the current test count.
 
 ## Pull Request Guidelines
 
@@ -51,26 +51,32 @@ Use concise, descriptive commit messages. Common prefixes in this repo include:
 
 ## Releases (maintainers)
 
-Version and build number are not edited by hand. They come from the tag:
+Build and verify a universal test image locally with `make local-dmg VERSION=1.0.0 BUILD=1`.
+It writes `build/FreeDock-1.0.0-local-test.dmg` with the ad-hoc signed app and an
+Applications shortcut. Use it for local testing only.
+
+Manual runs of the [release workflow](.github/workflows/release.yml) never publish.
+Rehearse packaging without Apple credentials or test signing after configuration.
 
 ```bash
-# rehearse the whole pipeline without publishing
-gh workflow run release.yml -f version=1.2.3 -f dry_run=true
-
-# publish
-git tag v1.2.3 && git push origin v1.2.3
+gh workflow run release.yml -f version=1.0.0 -f dry_run=true
 ```
 
-`release.yml` derives `CFBundleShortVersionString` from the tag (minus the `v`),
-uses the workflow run number as `CFBundleVersion`, refuses to publish a tag that
-is not an ancestor of `main`, and creates the GitHub release from the packaged
-DMG, zip and `SHA256SUMS.txt`. Releases are immutable once published.
+For public releases, configure these GitHub Actions settings. Keep the private
+key and passwords out of the repository and workflow logs.
 
-Signing is optional but matters: without Developer ID credentials the bundle is
-ad-hoc signed, and Gatekeeper refuses to launch a copy downloaded from a browser
-(macOS 15 and later). A locally built copy carries no quarantine flag and runs
-normally. The workflow skips signing and notarization steps when the
-secrets are absent, so a credential-free run still exercises everything else.
+| Setting | Value |
+| --- | --- |
+| Variable `DEVELOPER_ID_APPLICATION` | Full Developer ID Application identity matching the signing certificate |
+| Secrets `BUILD_CERTIFICATE_BASE64`, `BUILD_CERTIFICATE_PASSWORD` | Base64-encoded PKCS#12 certificate and private key, and the export password |
+| Secret `KEYCHAIN_PASSWORD` | Password for the temporary signing keychain |
+| Secrets `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_SPECIFIC_PASSWORD` | Apple account, team ID and app-specific password for notarization |
+
+After a successful signed rehearsal, push a new version tag such as `v1.0.0`
+on a tested commit from `main`. The tag supplies the app version and the run
+number supplies the build number. Publication requires a signed, notarized
+and stapled app and disk image. The workflow checks the final DMG and ZIP
+against `SHA256SUMS.txt` before publishing an immutable GitHub release.
 
 ## Reporting Bugs
 
