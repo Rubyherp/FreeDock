@@ -75,7 +75,7 @@ enum RecentFileHistoryPlanner {
     let standardizedURL = url.standardizedFileURL
     let record = RecentFileRecord(
       path: standardizedURL.path,
-      displayName: normalizedName(displayName) ?? item.label,
+      displayName: displayName?.trimmedNonEmpty ?? item.label,
       lastOpenedAt: openedAt
     )
     let updatedRecords = normalized(
@@ -125,19 +125,10 @@ enum RecentFileHistoryPlanner {
   }
 
   static func pathIdentity(for path: String) -> String {
-    URL(fileURLWithPath: path)
-      .standardizedFileURL
-      .resolvingSymlinksInPath()
-      .path
+    DockPaths.identity(of: URL(fileURLWithPath: path))
   }
 
   private static func clampedLimit(_ limit: Int) -> Int {
     min(max(limit, 0), maximumLimit)
-  }
-
-  private static func normalizedName(_ value: String?) -> String? {
-    guard let value else { return nil }
-    let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return normalized.isEmpty ? nil : normalized
   }
 }

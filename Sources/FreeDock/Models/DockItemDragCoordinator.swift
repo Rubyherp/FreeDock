@@ -156,7 +156,7 @@ final class DockItemDragCoordinator: ObservableObject {
   /// Ends the session on Escape. Returns nil for a handled Escape so the key
   /// does not reach another responder mid-drag; every other key passes through.
   func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-    guard let session = activeSession, event.keyCode == 53 else { return event }
+    guard let session = activeSession, event.keyCode == DockKeyCode.escape else { return event }
     finish(sessionID: session.id)
     return nil
   }
