@@ -1,4 +1,4 @@
-.PHONY: bundle run test test-reliability ci clean release format lint
+.PHONY: bundle run test test-reliability ci clean release format lint whitespace
 
 bundle:
 	./scripts/build.sh
@@ -14,9 +14,9 @@ test:
 test-reliability:
 	swift test --filter ReliabilityInteractionTests
 
-# What CI gates on. Run this before pushing; it is the same pair of checks the
+# What CI gates on. Run this before pushing; it is the same three checks the
 # `main protection` ruleset requires.
-ci: lint test
+ci: lint whitespace test
 
 release:
 	./scripts/build.sh --release $(if $(VERSION),--version $(VERSION)) $(if $(BUILD),--build $(BUILD))
@@ -30,3 +30,8 @@ format:
 
 lint:
 	swift format lint --recursive --strict Sources Tests
+
+# Same diff-against-the-merge-base check the Lint job runs.
+whitespace:
+	@base=$$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse HEAD); \
+	git diff --check "$$base" HEAD
