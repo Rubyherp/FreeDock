@@ -141,14 +141,7 @@ struct DockItemTransferPersistenceTests {
 
   @Test("Canonical paths reject a symlink duplicate atomically")
   func symlinkDuplicateIsRejected() throws {
-    let temporaryDirectory = FileManager.default.temporaryDirectory
-      .appendingPathComponent(
-        "freedock-transfer-symlink-\(UUID().uuidString)"
-      )
-    try FileManager.default.createDirectory(
-      at: temporaryDirectory,
-      withIntermediateDirectories: true
-    )
+    let temporaryDirectory = try makeTemporaryDirectory("transfer-symlink")
     defer {
       try? FileManager.default.removeItem(at: temporaryDirectory)
     }
@@ -232,14 +225,7 @@ struct DockItemTransferPersistenceTests {
   }
 
   private func saveAndReload(_ config: AppConfig) throws -> AppConfig {
-    let temporaryDirectory = FileManager.default.temporaryDirectory
-      .appendingPathComponent(
-        "freedock-transfer-persistence-\(UUID().uuidString)"
-      )
-    try FileManager.default.createDirectory(
-      at: temporaryDirectory,
-      withIntermediateDirectories: true
-    )
+    let temporaryDirectory = try makeTemporaryDirectory("transfer-persistence")
     defer {
       try? FileManager.default.removeItem(at: temporaryDirectory)
     }
