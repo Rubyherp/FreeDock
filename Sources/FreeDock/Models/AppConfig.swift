@@ -19,20 +19,14 @@ struct AppConfig: Codable, Sendable {
     themes: [DockTheme] = [],
     lockPositions: Bool = false
   ) {
-    let profile = DockProfile(name: "Default", docks: docks)
-    profiles = [profile]
-    activeProfileID = profile.id
-    self.recentFiles = RecentFileHistoryPlanner.normalized(
-      recentFiles,
-      limit: RecentFileHistoryPlanner.maximumLimit
+    self.init(
+      profiles: [DockProfile(name: "Default", docks: docks)],
+      recentFiles: recentFiles,
+      globalShortcuts: globalShortcuts,
+      recentApplications: recentApplications,
+      themes: themes,
+      lockPositions: lockPositions
     )
-    self.globalShortcuts = globalShortcuts
-    self.globalShortcuts.reconcileProfiles(profiles)
-    self.recentApplications = RecentApplicationHistoryPlanner.normalized(
-      recentApplications
-    )
-    self.themes = themes
-    self.lockPositions = lockPositions
   }
 
   init(
@@ -89,6 +83,8 @@ struct AppConfig: Codable, Sendable {
     case formatVersion
     case profiles
     case activeProfileID
+    /// Pre-format-11 migration key: read only when `profiles` is absent, and
+    /// never written back — `encode(to:)` omits it.
     case docks
     case recentFiles
     case globalShortcuts
