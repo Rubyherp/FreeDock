@@ -7,6 +7,7 @@
 build/
 archive/
 .superpowers/
+/.hermes/
 docs/superpowers/
 /Resources/config-*.png
 /Resources/menu*.png

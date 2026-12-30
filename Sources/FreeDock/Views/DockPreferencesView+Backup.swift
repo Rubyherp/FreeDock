@@ -10,7 +10,7 @@ extension DockPreferencesView {
       actionRow(
         title: "Export configuration",
         description:
-          "Save every profile, dock, pinned item, and recent-file entry as a portable JSON backup.",
+          "Save all profiles, docks and pinned items as JSON. Recent files and app history stay on this Mac.",
         buttonTitle: "Export…"
       ) {
         store.perform(.exportConfiguration)
@@ -21,7 +21,7 @@ extension DockPreferencesView {
       actionRow(
         title: "Import configuration",
         description:
-          "Replace the current setup from a FreeDock JSON backup. Your existing setup is preserved in the automatic recovery history.",
+          "Replace your setup from a FreeDock JSON backup and keep your local activity history.",
         buttonTitle: "Import…"
       ) {
         store.perform(.importConfiguration)

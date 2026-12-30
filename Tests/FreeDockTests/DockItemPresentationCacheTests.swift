@@ -39,12 +39,12 @@ struct DockItemPresentationCacheTests {
     #expect(DockItemPresentation.key(for: item(path: "/Applications/Notes.app")) != baseKey)
     #expect(DockItemPresentation.key(for: item(label: "Browsing")) != baseKey)
     #expect(DockItemPresentation.key(for: item(kind: .folder)) != baseKey)
-    let folder = item(kind: .folder, path: "/Users/xn/Documents")
+    let folder = item(kind: .folder, path: "/Users/example/Documents")
     #expect(
       DockItemPresentation.key(
         for: item(
           kind: .folder,
-          path: "/Users/xn/Documents",
+          path: "/Users/example/Documents",
           folderOptions: FolderStackOptions(presentation: .grid)
         )
       ) != DockItemPresentation.key(for: folder)

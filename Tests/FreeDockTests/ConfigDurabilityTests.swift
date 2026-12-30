@@ -137,7 +137,7 @@ struct ConfigDurabilityTests {
       RecentFileRecord(path: "/tmp/b.txt", displayName: "b.txt", lastOpenedAt: Date()),
     ]
     var root = try #require(
-      try JSONSerialization.jsonObject(with: ConfigFileCodec.encode(config))
+      try JSONSerialization.jsonObject(with: ConfigFileCodec.encodeForStorage(config))
         as? [String: Any])
     var recent = try #require(root["recentFiles"] as? [Any])
     recent.insert("garbage", at: 1)
