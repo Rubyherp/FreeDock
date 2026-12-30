@@ -44,7 +44,7 @@ struct FolderStackView: View {
     self.onClearRecentFiles = onClearRecentFiles
     self.onOptionsChanged = onOptionsChanged
     self.onClose = onClose
-    _options = State(initialValue: Self.normalizedOptions(for: item))
+    _options = State(initialValue: FolderStackOptions.normalized(for: item))
   }
 
   private var loadKey: LoadKey {
@@ -661,23 +661,6 @@ struct FolderStackView: View {
       errorMessage = message
     }
     isLoading = false
-  }
-
-  private static func normalizedOptions(
-    for item: DockItem
-  ) -> FolderStackOptions {
-    var options =
-      item.folderOptions
-      ?? item.smartStackSource?.defaultOptions
-      ?? FolderStackOptions()
-    if item.smartStackSource == .recentFiles {
-      options.showHiddenFiles = false
-    } else if options.sortOrder == .recentlyOpened {
-      options.sortOrder =
-        item.smartStackSource?.defaultOptions.sortOrder
-        ?? .name
-    }
-    return options
   }
 
   private struct LoadKey: Hashable {

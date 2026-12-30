@@ -147,6 +147,41 @@ struct PreferencesPermissionStateTests {
     )
   }
 
+  @Test("Permission kinds carry the feature name, glyph and description the Privacy pane shows")
+  func permissionDisplayMetadata() {
+    #expect(PreferencesPermissionKind.accessibility.title == "Accessibility")
+    #expect(PreferencesPermissionKind.accessibility.featureTitle == "Window switching")
+    #expect(PreferencesPermissionKind.accessibility.symbol == "rectangle.stack.fill")
+    #expect(
+      PreferencesPermissionKind.accessibility.featureDescription.contains(
+        "does not read what you type"
+      )
+    )
+    #expect(PreferencesPermissionKind.screenRecording.title == "Screen Recording")
+    #expect(PreferencesPermissionKind.screenRecording.featureTitle == "Window thumbnails")
+    #expect(PreferencesPermissionKind.screenRecording.symbol == "rectangle.on.rectangle")
+    #expect(
+      PreferencesPermissionKind.screenRecording.featureDescription.contains("Optional")
+    )
+  }
+
+  @Test("Status pills keep their own labels, distinct from the row's Not Granted detail")
+  func permissionStatusDisplayMetadata() {
+    #expect(PreferencesPermissionStatus.checking.label == "Checking…")
+    #expect(PreferencesPermissionStatus.notGranted.label == "Needs Access")
+    #expect(PreferencesPermissionStatus.granted.label == "Granted")
+    #expect(PreferencesPermissionStatus.checking.symbol == "ellipsis.circle.fill")
+    #expect(PreferencesPermissionStatus.notGranted.symbol == "exclamationmark.circle.fill")
+    #expect(PreferencesPermissionStatus.granted.symbol == "checkmark.circle.fill")
+    #expect(PreferencesPermissionStatus.checking.color == .secondary)
+    #expect(PreferencesPermissionStatus.notGranted.color == .orange)
+    #expect(PreferencesPermissionStatus.granted.color == .green)
+    #expect(
+      PreferencesPermissionPresentation(permission: .accessibility, status: .notGranted)
+        .statusLabel == "Not Granted"
+    )
+  }
+
   @Test("Snapshot boolean initializer keeps permissions independent")
   func booleanSnapshot() {
     let snapshot = PreferencesPermissionSnapshot(

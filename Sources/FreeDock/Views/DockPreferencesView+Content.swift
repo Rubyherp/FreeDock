@@ -172,8 +172,7 @@ extension DockPreferencesView {
         title: "Clear Recent Files history",
         description: "Removes FreeDock’s local recent-file list without deleting any files.",
         buttonTitle: "Clear…",
-        scope: .application,
-        pane: .content
+        rowScope: PreferencesRowScope(scope: .application, pane: .content)
       ) {
         store.perform(.clearRecentFiles)
       }
