@@ -26,8 +26,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme/appearance.webp" width="800" alt="FreeDock Settings with a Workday profile, separate Everyday and Focus docks, a live dock preview, and Glass, Light and Dark appearance choices">
-  <br><sub>Your apps, your layout, your look. Free and open source, with no account required.</sub>
+  <img src="docs/readme/multiple-docks.webp" width="880" alt="A vertical light dock for creative tools and a horizontal dark dock for everyday apps over a sunset landscape">
+  <br><sub>Two independent docks on one desktop. Staged with sample apps and custom icons.</sub>
 </p>
 
 ## Features
@@ -44,15 +44,15 @@ Keep everyday apps in one dock and project tools in another. FreeDock runs along
 | **Match your desktop** | Choose glass, light or dark; adjust opacity, blur, corners and shadows; reuse a theme across docks. |
 
 <p align="center">
-  <img src="docs/readme/multiple-docks.webp" width="880" alt="FreeDock horizontal and vertical docks running together alongside the macOS Dock">
-  <br><sub>Keep separate groups of apps visible at the same time.</sub>
+  <img src="docs/readme/appearance.webp" width="800" alt="FreeDock Settings showing the Workday profile with Everyday and Studio docks, a live preview and three appearance choices">
+  <br><sub>Preview your changes as you adjust each dock.</sub>
 </p>
 
 <details>
 <summary><strong>See window previews in action</strong></summary>
 
 <p align="center">
-  <img src="docs/readme/window-switcher.webp" width="880" alt="FreeDock window switcher beside a vertical dock, showing browser window thumbnails with titles">
+  <img src="docs/readme/window-switcher.webp" width="880" alt="FreeDock window switcher beside the Studio dock with three sample illustrations and their titles">
 </p>
 
 Window switching requires Accessibility access. Without Screen Recording access, FreeDock shows window titles and app icons instead of live thumbnails.
@@ -144,4 +144,4 @@ Every feature is free. If FreeDock earns a place on your desktop, you can suppor
 
 ## License
 
-[MIT](LICENSE) — Copyright (c) 2026 Rubyherp.
+[MIT](LICENSE) — Copyright (c) 2026 Rubyherp. [Artwork and screenshot sources](docs/readme/README.md).
