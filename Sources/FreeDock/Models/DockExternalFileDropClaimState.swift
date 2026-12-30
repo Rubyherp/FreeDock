@@ -7,22 +7,14 @@ import Foundation
 /// handled twice. A claim's suppression lasts only through the current nested
 /// drop-dispatch turn and is independent of asynchronous provider loading.
 struct DockExternalFileDropClaimState: Equatable, Sendable {
-  private struct ActiveOperation: Equatable, Sendable {
-    let id: UUID
-  }
-
   private(set) var applicationTargetItemID: UUID?
-  private var activeOperation: ActiveOperation?
+  private(set) var activeOperationID: UUID?
   private(set) var dispatchSuppressionOperationID: UUID?
 
   init() {}
 
-  var activeOperationID: UUID? {
-    activeOperation?.id
-  }
-
   var isOperationInProgress: Bool {
-    activeOperation != nil
+    activeOperationID != nil
   }
 
   var isAwaitingDispatchRelease: Bool {
@@ -48,7 +40,7 @@ struct DockExternalFileDropClaimState: Equatable, Sendable {
   mutating func beginOperation(
     operationID: UUID = UUID()
   ) -> UUID {
-    activeOperation = ActiveOperation(id: operationID)
+    activeOperationID = operationID
     return operationID
   }
 
@@ -59,7 +51,7 @@ struct DockExternalFileDropClaimState: Equatable, Sendable {
     operationID: UUID = UUID()
   ) -> UUID {
     applicationTargetItemID = itemID
-    activeOperation = ActiveOperation(id: operationID)
+    activeOperationID = operationID
     dispatchSuppressionOperationID = operationID
     return operationID
   }
@@ -67,13 +59,11 @@ struct DockExternalFileDropClaimState: Equatable, Sendable {
   /// Finishes only the current operation.
   @discardableResult
   mutating func finishOperation(_ operationID: UUID) -> Bool {
-    guard let operation = activeOperation,
-      operation.id == operationID
-    else {
+    guard activeOperationID == operationID else {
       return false
     }
 
-    activeOperation = nil
+    activeOperationID = nil
     return true
   }
 
@@ -91,7 +81,7 @@ struct DockExternalFileDropClaimState: Equatable, Sendable {
 
   mutating func reset() {
     applicationTargetItemID = nil
-    activeOperation = nil
+    activeOperationID = nil
     dispatchSuppressionOperationID = nil
   }
 }

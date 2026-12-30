@@ -31,6 +31,25 @@ struct DockItemPresentationCacheTests {
     #expect(first == second)
   }
 
+  @Test("Render keys ignore item identity")
+  func renderKeysIgnoreIdentity() {
+    let first = DockItem(
+      id: UUID(),
+      kind: .application,
+      path: "/Applications/Safari.app",
+      label: "Safari"
+    )
+    let second = DockItem(
+      id: UUID(),
+      kind: .application,
+      path: "/Applications/Safari.app",
+      label: "Safari"
+    )
+
+    #expect(first.renderKey == second.renderKey)
+    #expect(DockItemPresentation.key(for: first) == DockItemPresentation.key(for: second))
+  }
+
   @Test("Every presentation input is part of the cache key")
   func presentationInputsChangeKey() {
     let base = item()
