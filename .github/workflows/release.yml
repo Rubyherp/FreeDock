@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Build, package and attest, but skip publishing the release
+        description: Build, package and attest without publishing; publishing happens only on a v* tag push
         type: boolean
         default: true
       version:
@@ -48,8 +48,8 @@ jobs:
     # rejects the whole workflow file). Render each guard into env once, here,
     # where secrets are allowed, and test the env var downstream.
     env:
-      HAS_SIGNING_CERT: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' }}
-      HAS_NOTARY_CREDS: ${{ secrets.APPLE_ID != '' }}
+      HAS_SIGNING_CERT: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' && secrets.BUILD_CERTIFICATE_PASSWORD != '' && secrets.KEYCHAIN_PASSWORD != '' }}
+      HAS_NOTARY_CREDS: ${{ secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,26 +116,7 @@ jobs:
         run: ./scripts/build.sh --release --version "$VERSION" --build "$BUILD"
 
       - name: Verify bundle
-        run: |
-          set -euo pipefail
-          APP="build/FreeDock.app"
-          PLIST="$APP/Contents/Info.plist"
-          BIN="$APP/Contents/MacOS/FreeDock"
-          test -d "$APP"
-          plutil -lint "$PLIST"
-          codesign --verify --deep --strict "$APP"
-          lipo "$BIN" -verify_arch arm64
-          lipo "$BIN" -verify_arch x86_64
-          BUILT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
-          if [ "$BUILT_VERSION" != "$VERSION" ]; then
-            echo "::error::Bundle CFBundleShortVersionString '$BUILT_VERSION' does not match resolved version '$VERSION'."
-            exit 1
-          fi
-          BUILT_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
-          if [ "$BUILT_BUILD" != "$BUILD" ]; then
-            echo "::error::Bundle CFBundleVersion '$BUILT_BUILD' does not match build number '$BUILD'."
-            exit 1
-          fi
+        run: ./scripts/verify_bundle.sh build/FreeDock.app "$VERSION" "$BUILD"
 
       - name: Import Developer ID certificate
         if: env.HAS_SIGNING_CERT == 'true'
@@ -183,7 +164,7 @@ jobs:
           codesign -dv --verbose=4 build/FreeDock.app 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
 
       - name: Notarize and staple
-        if: env.HAS_NOTARY_CREDS == 'true'
+        if: env.HAS_NOTARY_CREDS == 'true' && env.HAS_SIGNING_CERT == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
