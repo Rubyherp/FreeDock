@@ -1,4 +1,4 @@
-.PHONY: bundle run test test-reliability ci clean release format lint whitespace
+.PHONY: bundle run test test-reliability ci clean release local-dmg format lint whitespace
 
 bundle:
 	./scripts/build.sh
@@ -20,6 +20,9 @@ ci: lint whitespace test
 
 release:
 	./scripts/build.sh --release $(if $(VERSION),--version $(VERSION)) $(if $(BUILD),--build $(BUILD))
+
+local-dmg: release
+	./scripts/package_dmg.sh --local-test
 
 clean:
 	swift package clean

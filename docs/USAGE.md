@@ -25,6 +25,7 @@ The app targets macOS 12 or later on Apple Silicon and Intel. CI builds and test
 | `make run` | Build `build/FreeDock.app`, quit any running copy, launch it |
 | `make bundle` | Build the bundle without launching (always stamps 1.0.0 / build 1) |
 | `make release` | Universal, optimised, ad-hoc signed; `VERSION=` and `BUILD=` stamp it |
+| `make local-dmg` | Build and verify a universal test DMG in `build/` with an ad-hoc signed app |
 | `make test` | Full Swift Testing suite |
 | `make test-reliability` | The 4 high-risk interaction tests: hide/reveal, resize anchoring, reorder + Trash, display reconnect |
 | `make lint` / `make format` | Check / apply the `swift format` rules (2 spaces, 100 columns) |
@@ -67,7 +68,7 @@ Local builds are ad-hoc signed. Rebuilding can change the signature and require 
 
 There are currently no published releases. A downloaded app that is not signed with Developer ID and notarized can be blocked by Gatekeeper. Building from source is the current installation route.
 
-The [release workflow](../.github/workflows/release.yml) supports Developer ID signing, notarization, stapling, DMG/ZIP packaging and SHA-256 checksums when the maintainer configures the required credentials. Signing and notarization are skipped when their credentials are absent. See [Contributing](../CONTRIBUTING.md#releases-maintainers) for release maintenance.
+The [release workflow](../.github/workflows/release.yml) supports Developer ID signing, notarization, stapling, DMG/ZIP packaging and SHA-256 checksums when the maintainer configures the required credentials. Manual rehearsals can run without Apple credentials. Public releases require signing and notarization of both the app and the disk image. See [Contributing](../CONTRIBUTING.md#releases-maintainers) for release maintenance.
 
 ## Project and troubleshooting resources
 
