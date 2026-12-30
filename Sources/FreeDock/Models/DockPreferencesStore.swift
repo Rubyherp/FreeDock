@@ -83,7 +83,10 @@ extension DockConfig {
     case .showDynamicApplications(let value):
       showDynamicApplications = value
     case .dynamicApplicationLimit(let value):
-      dynamicApplicationLimit = min(max(value, 1), 10)
+      dynamicApplicationLimit = Self.clamp(
+        value,
+        to: Self.dynamicApplicationLimitRange
+      )
     case .autoHideWhenDocked(let value):
       autoHideWhenDocked = value
     case .autoHideDelay(let value):
@@ -97,6 +100,22 @@ extension DockConfig {
     }
     normalizeDisplayPlacementEdge()
   }
+}
+
+/// The nine callbacks a preferences store needs from its owner, bundled so the
+/// initializer threads one value instead of nine closure parameters.
+struct DockPreferencesActions {
+  var onChange: (UUID, DockPreferenceChange) -> Void = { _, _ in }
+  var onManagementAction: (DockManagementAction) -> Void = { _ in }
+  var permissionSnapshot: () -> PreferencesPermissionSnapshot = { .checking }
+  var onPermissionAction: (PreferencesPermissionKind) -> Void = { _ in }
+  var onOpenPermissionSettings: (PreferencesPermissionKind) -> Void = { _ in }
+  var launchAtLoginSnapshot: () -> LaunchAtLoginState = { LaunchAtLoginState() }
+  var onLaunchAtLoginChange: (Bool) -> LaunchAtLoginState = {
+    enabled in LaunchAtLoginState(status: enabled ? .enabled : .disabled)
+  }
+  var onOpenLoginItemsSettings: () -> Void = {}
+  var onGlobalShortcutsChange: (GlobalShortcutSettings) -> String? = { _ in nil }
 }
 
 @MainActor
@@ -119,17 +138,35 @@ final class DockPreferencesStore: ObservableObject {
   @Published var selectedDockID: UUID?
   @Published var settingsSearchText = ""
 
-  private let onChange: (UUID, DockPreferenceChange) -> Void
-  private let onManagementAction: (DockManagementAction) -> Void
-  private let permissionSnapshot: () -> PreferencesPermissionSnapshot
-  private let onPermissionAction: (PreferencesPermissionKind) -> Void
-  private let onOpenPermissionSettings: (PreferencesPermissionKind) -> Void
-  private let launchAtLoginSnapshot: () -> LaunchAtLoginState
-  private let onLaunchAtLoginChange: (Bool) -> LaunchAtLoginState
-  private let onOpenLoginItemsSettings: () -> Void
-  private let onGlobalShortcutsChange: (GlobalShortcutSettings) -> String?
+  private let actions: DockPreferencesActions
 
   init(
+    profiles: [DockProfile],
+    activeProfileID: UUID,
+    displays: [DockDisplayDescriptor] = [],
+    permissionState: PreferencesPermissionState = PreferencesPermissionState(),
+    launchAtLoginState: LaunchAtLoginState = LaunchAtLoginState(),
+    globalShortcuts: GlobalShortcutSettings = GlobalShortcutSettings(),
+    themes: [DockTheme] = [],
+    actions: DockPreferencesActions = DockPreferencesActions()
+  ) {
+    self.profiles = profiles
+    self.activeProfileID = activeProfileID
+    let activeDocks = profiles.first(where: { $0.id == activeProfileID })?.docks ?? []
+    docks = activeDocks
+    self.displays = displays
+    self.permissionState = permissionState
+    self.launchAtLoginState = launchAtLoginState
+    self.globalShortcuts = globalShortcuts
+    self.themes = themes
+    shortcutError = nil
+    selectedDockID = activeDocks.first?.id
+    self.actions = actions
+  }
+
+  /// Keeps the original closure-labelled signature for callers that have not
+  /// moved to `DockPreferencesActions` yet.
+  convenience init(
     profiles: [DockProfile],
     activeProfileID: UUID,
     displays: [DockDisplayDescriptor] = [],
@@ -163,35 +200,38 @@ final class DockPreferencesStore: ObservableObject {
         nil
       }
   ) {
-    self.profiles = profiles
-    self.activeProfileID = activeProfileID
-    let activeDocks = profiles.first(where: { $0.id == activeProfileID })?.docks ?? []
-    docks = activeDocks
-    self.displays = displays
-    self.permissionState = permissionState
-    self.launchAtLoginState = launchAtLoginState
-    self.globalShortcuts = globalShortcuts
-    self.themes = themes
-    shortcutError = nil
-    selectedDockID = activeDocks.first?.id
-    self.onChange = onChange
-    self.onManagementAction = onManagementAction
-    self.permissionSnapshot = permissionSnapshot
-    self.onPermissionAction = onPermissionAction
-    self.onOpenPermissionSettings = onOpenPermissionSettings
-    self.launchAtLoginSnapshot = launchAtLoginSnapshot
-    self.onLaunchAtLoginChange = onLaunchAtLoginChange
-    self.onOpenLoginItemsSettings = onOpenLoginItemsSettings
-    self.onGlobalShortcutsChange = onGlobalShortcutsChange
+    self.init(
+      profiles: profiles,
+      activeProfileID: activeProfileID,
+      displays: displays,
+      permissionState: permissionState,
+      launchAtLoginState: launchAtLoginState,
+      globalShortcuts: globalShortcuts,
+      themes: themes,
+      actions: DockPreferencesActions(
+        onChange: onChange,
+        onManagementAction: onManagementAction,
+        permissionSnapshot: permissionSnapshot,
+        onPermissionAction: onPermissionAction,
+        onOpenPermissionSettings: onOpenPermissionSettings,
+        launchAtLoginSnapshot: launchAtLoginSnapshot,
+        onLaunchAtLoginChange: onLaunchAtLoginChange,
+        onOpenLoginItemsSettings: onOpenLoginItemsSettings,
+        onGlobalShortcutsChange: onGlobalShortcutsChange
+      )
+    )
+  }
+
+  var activeProfile: DockProfile? {
+    profiles.first(where: { $0.id == activeProfileID })
   }
 
   var activeProfileName: String {
-    profiles.first(where: { $0.id == activeProfileID })?.name ?? "Default"
+    activeProfile?.name ?? "Default"
   }
 
   var activeProfileAutomationRules: [ProfileAutomationRule] {
-    profiles.first(where: { $0.id == activeProfileID })?
-      .automationRules ?? []
+    activeProfile?.automationRules ?? []
   }
 
   var canDeleteActiveProfile: Bool {
@@ -226,7 +266,7 @@ final class DockPreferencesStore: ObservableObject {
     if let themes {
       self.themes = themes
     }
-    let activeDocks = profiles.first(where: { $0.id == activeProfileID })?.docks ?? []
+    let activeDocks = activeProfile?.docks ?? []
     docks = activeDocks
 
     if profileChanged || !activeDocks.contains(where: { $0.id == selectedDockID }) {
@@ -250,33 +290,33 @@ final class DockPreferencesStore: ObservableObject {
     else { return }
 
     docks[index].apply(change)
-    onChange(selectedDockID, change)
+    actions.onChange(selectedDockID, change)
   }
 
   func perform(_ action: DockManagementAction) {
-    onManagementAction(action)
+    actions.onManagementAction(action)
   }
 
   func refreshPermissions() {
     var updatedState = permissionState
-    guard updatedState.refresh(with: permissionSnapshot()) != .unchanged else {
+    guard updatedState.refresh(with: actions.permissionSnapshot()) != .unchanged else {
       return
     }
     permissionState = updatedState
   }
 
   func refreshLaunchAtLogin() {
-    let snapshot = launchAtLoginSnapshot()
+    let snapshot = actions.launchAtLoginSnapshot()
     guard snapshot != launchAtLoginState else { return }
     launchAtLoginState = snapshot
   }
 
   func setLaunchAtLoginEnabled(_ enabled: Bool) {
-    launchAtLoginState = onLaunchAtLoginChange(enabled)
+    launchAtLoginState = actions.onLaunchAtLoginChange(enabled)
   }
 
   func openLoginItemsSettings() {
-    onOpenLoginItemsSettings()
+    actions.onOpenLoginItemsSettings()
   }
 
   func updateGlobalShortcut(
@@ -285,16 +325,7 @@ final class DockPreferencesStore: ObservableObject {
   ) {
     var candidate = globalShortcuts
     candidate.set(shortcut, for: action)
-    if let error = candidate.validationError() {
-      shortcutError = error
-      return
-    }
-    if let error = onGlobalShortcutsChange(candidate) {
-      shortcutError = error
-      return
-    }
-    globalShortcuts = candidate
-    shortcutError = nil
+    commitShortcutCandidate(candidate)
   }
 
   func updateProfileShortcut(
@@ -303,11 +334,24 @@ final class DockPreferencesStore: ObservableObject {
   ) {
     var candidate = globalShortcuts
     candidate.setProfileShortcut(shortcut, for: profileID)
+    commitShortcutCandidate(candidate)
+  }
+
+  func resetGlobalShortcuts() {
+    var defaults = GlobalShortcutSettings()
+    defaults.reconcileProfiles(profiles)
+    commitShortcutCandidate(defaults)
+  }
+
+  /// Validate a candidate shortcut set, ask the owner to register it, and only
+  /// then publish it; a refusal leaves the current shortcuts and the reason in
+  /// `shortcutError`.
+  private func commitShortcutCandidate(_ candidate: GlobalShortcutSettings) {
     if let error = candidate.validationError() {
       shortcutError = error
       return
     }
-    if let error = onGlobalShortcutsChange(candidate) {
+    if let error = actions.onGlobalShortcutsChange(candidate) {
       shortcutError = error
       return
     }
@@ -315,24 +359,13 @@ final class DockPreferencesStore: ObservableObject {
     shortcutError = nil
   }
 
-  func resetGlobalShortcuts() {
-    var defaults = GlobalShortcutSettings()
-    defaults.reconcileProfiles(profiles)
-    if let error = onGlobalShortcutsChange(defaults) {
-      shortcutError = error
-      return
-    }
-    globalShortcuts = defaults
-    shortcutError = nil
-  }
-
   func performPermissionAction(_ permission: PreferencesPermissionKind) {
-    onPermissionAction(permission)
+    actions.onPermissionAction(permission)
     refreshPermissions()
   }
 
   func openPermissionSettings(_ permission: PreferencesPermissionKind) {
-    onOpenPermissionSettings(permission)
+    actions.onOpenPermissionSettings(permission)
   }
 
   func isDisplayConnected(_ id: UUID) -> Bool {
