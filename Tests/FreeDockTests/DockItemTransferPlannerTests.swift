@@ -40,7 +40,8 @@ struct DockItemTransferPlannerTests {
       destination: .item(after.id)
     )
 
-    #expect(plan.sourceItems == [source.items[0]])
+    let firstSourceItem = try #require(source.items.first)
+    #expect(plan.sourceItems == [firstSourceItem])
     #expect(plan.targetItems == [before, transferred, after])
     #expect(plan.outcome == .moved(itemID: transferred.id))
     #expect(plan.didTransfer)

@@ -5,8 +5,8 @@ import Testing
 
 @Suite("Reliability interaction scenarios")
 struct ReliabilityInteractionTests {
-  @Test("A vertical dock hides to a reveal strip and returns exactly")
-  func verticalHideRevealRoundTrip() {
+  @Test("A vertical dock hides to a reveal strip")
+  func verticalDockHidesToRevealStrip() {
     let visibleFrame = CGRect(x: -1200, y: 40, width: 1200, height: 860)
     let restingFrame = DockDisplayGeometry.dockedFrame(
       CGRect(x: -80, y: 260, width: 80, height: 420),
@@ -15,19 +15,13 @@ struct ReliabilityInteractionTests {
     )
 
     let hiddenFrame = DockDisplayGeometry.hiddenFrame(
-      restingFrame,
-      at: .right,
-      in: visibleFrame
-    )
-    let revealedFrame = restingFrame
+      restingFrame, at: .right, in: visibleFrame)
 
     #expect(
       hiddenFrame.minX
-        == visibleFrame.maxX
-        - DockDisplayGeometry.autoHideRevealThickness
-    )
+        == visibleFrame.maxX - DockDisplayGeometry.autoHideRevealThickness)
     #expect(hiddenFrame.width == restingFrame.width)
-    #expect(revealedFrame == restingFrame)
+    #expect(hiddenFrame.minY == restingFrame.minY)
   }
 
   @Test("A resize gesture scales without moving its docked anchor")
