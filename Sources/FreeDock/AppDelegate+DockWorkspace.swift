@@ -141,25 +141,9 @@ extension AppDelegate {
   }
 
   func rebuildVisibleDock(_ dockID: UUID, using config: DockConfig) {
-    guard let panel = dockPanels[dockID] else { return }
+    guard dockPanels[dockID] != nil else { return }
 
-    windowPreviewController.close(
-      forDockID: dockID,
-      resetNativeController: false
-    )
-    endQuickLaunch(
-      ifDockID: dockID,
-      reactivatePreviousApplication: false
-    )
-    closeFolderStack(for: dockID)
-    cancelDockResizeWork(for: dockID)
-    pendingAutoHideUpdates.removeValue(forKey: dockID)
-    _ = persistPanelPlacement(panel, userInitiated: false)
-    panel.revealImmediately()
-    panel.tearDown()
-    dockPanels.removeValue(forKey: dockID)
-    dockStates.removeValue(forKey: dockID)
-    runtimeDisplayStates.removeValue(forKey: dockID)
+    tearDownDock(dockID, previewScope: .dockOnly, persistsPlacementFirst: true)
 
     let rebuiltConfig =
       configManager.config.docks.first(where: {
@@ -374,7 +358,7 @@ extension AppDelegate {
     panel.autoHideWhenDocked = config.autoHideWhenDocked
     panel.setContentView(content)
     panel.dockDelegate = self
-    panel.setPositionLocked(_lockPositions)
+    panel.setPositionLocked(lockPositions)
     dockPanels[config.id] = panel
     panel.panelFileDropHandler = { [weak self] urls in
       self?.addDroppedApplications(urls, to: config.id) ?? false
@@ -465,11 +449,47 @@ extension AppDelegate {
     dockResizeFinishWorkItems.removeAll()
     activeDockResizeIDs.removeAll()
     pendingAutoHideUpdates.removeAll()
-    for panel in dockPanels.values {
-      panel.tearDown()
+    for id in Array(dockPanels.keys) {
+      tearDownDock(id, previewScope: .none)
     }
-    dockPanels.removeAll()
-    dockStates.removeAll()
-    runtimeDisplayStates.removeAll()
   }
+
+  /// Destroys the panel for `id` and every per-dock runtime it owns.
+  func tearDownDock(
+    _ id: UUID,
+    previewScope: DockTeardownPreviewScope = .allDocks,
+    persistsPlacementFirst: Bool = false
+  ) {
+    if previewScope == .dockOnly {
+      windowPreviewController.close(
+        forDockID: id,
+        resetNativeController: false)
+    }
+    endQuickLaunch(
+      ifDockID: id,
+      reactivatePreviousApplication: false
+    )
+    closeFolderStack(for: id)
+    cancelDockResizeWork(for: id)
+    pendingAutoHideUpdates.removeValue(forKey: id)
+    // A destroyed panel must not leave its window preview, its event monitors
+    // or a `.presented` hover session behind.
+    if previewScope == .allDocks {
+      windowPreviewController.close(resetNativeController: true)
+    }
+    if persistsPlacementFirst, let panel = dockPanels[id] {
+      _ = persistPanelPlacement(panel, userInitiated: false)
+      panel.revealImmediately()
+    }
+    dockPanels[id]?.tearDown()
+    dockPanels.removeValue(forKey: id)
+    dockStates.removeValue(forKey: id)
+    runtimeDisplayStates.removeValue(forKey: id)
+  }
+}
+
+enum DockTeardownPreviewScope {
+  case allDocks
+  case dockOnly
+  case none
 }
