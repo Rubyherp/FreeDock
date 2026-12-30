@@ -187,7 +187,7 @@ actor ConfigDiskWriter {
     let performanceInterval = PerformanceTrace.begin("ConfigSave")
     defer { PerformanceTrace.end(performanceInterval) }
     do {
-      saveHistory(
+      let historySaved = saveHistory(
         DockHistory(recentApplications: config.recentApplications, recentFiles: config.recentFiles),
         revision: revision)
       // Icon externalising and backup rotation are auxiliary: either may fail
@@ -196,6 +196,12 @@ actor ConfigDiskWriter {
       var outgoing = config
       do {
         outgoing = try ConfigLocalStorage.externalized(config, at: configPath)
+        if !historySaved {
+          // The history file is the documented home for these lists, but when that
+          // write fails the primary is the only copy left: do not blank them.
+          outgoing.recentFiles = config.recentFiles
+          outgoing.recentApplications = config.recentApplications
+        }
       } catch {
         os_log(
           .error,
@@ -249,13 +255,16 @@ actor ConfigDiskWriter {
     }
   }
 
-  func saveHistory(_ history: DockHistory, revision: UInt64) {
-    guard revision > latestHistoryRevision else { return }
+  @discardableResult
+  func saveHistory(_ history: DockHistory, revision: UInt64) -> Bool {
+    guard revision > latestHistoryRevision else { return true }
     do {
       try ConfigLocalStorage.writeHistory(history, for: configPath)
       latestHistoryRevision = revision
+      return true
     } catch {
       os_log(.error, "[FreeDock] History save error: %{public}@", error.localizedDescription)
+      return false
     }
   }
 
