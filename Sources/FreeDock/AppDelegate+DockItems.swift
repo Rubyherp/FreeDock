@@ -263,14 +263,12 @@ extension AppDelegate {
   }
 
   func showCustomIconError() {
-    let alert = NSAlert()
-    alert.icon = NSApp.applicationIconImage
-    alert.alertStyle = .warning
-    alert.messageText = "Icon Couldn’t Be Used"
-    alert.informativeText =
-      "Choose a valid image smaller than 10 MB. FreeDock stores a portable optimized copy in its configuration."
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
+    presentNotice(
+      title: "Icon Couldn’t Be Used",
+      message:
+        "Choose a valid image smaller than 10 MB. FreeDock stores a portable optimized copy in its configuration.",
+      style: .warning
+    )
   }
 
   func transferDockItem(

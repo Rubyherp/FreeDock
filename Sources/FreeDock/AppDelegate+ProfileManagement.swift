@@ -66,7 +66,7 @@ extension AppDelegate {
     alert.informativeText =
       profile.docks.isEmpty
       ? "This profile is empty."
-      : "This permanently removes \(profile.docks.count) dock\(profile.docks.count == 1 ? "" : "s") from the profile."
+      : "This permanently removes \(profile.docks.count) \("dock".pluralised(profile.docks.count)) from the profile."
     alert.addButton(withTitle: "Cancel")
     let deleteButton = alert.addButton(withTitle: "Delete")
     deleteButton.hasDestructiveAction = true
@@ -134,63 +134,33 @@ extension AppDelegate {
     initialValue: String,
     excluding excludedID: UUID? = nil
   ) -> String? {
-    var proposedValue = initialValue
-
-    while true {
-      let alert = NSAlert()
-      alert.icon = NSApp.applicationIconImage
-      alert.messageText = title
-      alert.informativeText = message
-
-      let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-      field.stringValue = proposedValue
-      field.selectText(nil)
-      alert.accessoryView = field
-      alert.addButton(withTitle: "Save")
-      alert.addButton(withTitle: "Cancel")
-
-      guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-      proposedValue = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-
+    promptForName(
+      title: title,
+      message: message,
+      initialValue: initialValue,
+      errorTitle: "Choose Another Name"
+    ) { proposedValue in
       if proposedValue.isEmpty {
-        showProfileNameError("Profile names cannot be empty.")
-        continue
+        return "Profile names cannot be empty."
       }
-
       let isDuplicate = configManager.config.profiles.contains {
         $0.id != excludedID
           && $0.name.compare(proposedValue, options: [.caseInsensitive, .diacriticInsensitive])
             == .orderedSame
       }
       if isDuplicate {
-        showProfileNameError("A profile named “\(proposedValue)” already exists.")
-        continue
+        return "A profile named “\(proposedValue)” already exists."
       }
-
-      return proposedValue
+      return nil
     }
-  }
-
-  func showProfileNameError(_ message: String) {
-    let alert = NSAlert()
-    alert.alertStyle = .informational
-    alert.messageText = "Choose Another Name"
-    alert.informativeText = message
-    alert.addButton(withTitle: "OK")
-    alert.runModal()
   }
 
   func suggestedProfileName() -> String {
-    let base = "Profile"
-    var number = configManager.config.profiles.count + 1
-    var candidate = "\(base) \(number)"
-    let existing = Set(configManager.config.profiles.map { $0.name.lowercased() })
-
-    while existing.contains(candidate.lowercased()) {
-      number += 1
-      candidate = "\(base) \(number)"
-    }
-    return candidate
+    NameUniqueness.unique(
+      "Profile",
+      taken: configManager.config.profiles.map(\.name),
+      numberedFrom: configManager.config.profiles.count + 1
+    )
   }
 
 }
