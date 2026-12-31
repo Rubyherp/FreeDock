@@ -1,147 +1,116 @@
 <p align="center">
-  <img src="docs/logo.png" width="88" alt="FreeDock app icon">
+  <img src="docs/logo.png" width="80" alt="">
 </p>
 
 <h1 align="center">FreeDock</h1>
 
 <p align="center">
-  <strong>A dock for every part of your day.</strong><br>
-  Create independent macOS docks for your apps, files and folders.<br>
-  Switch your whole setup between work, projects and downtime.
+  <strong>Put more than one dock on your Mac.</strong><br>
+  Keep everyday apps along the bottom, project tools on the side and a different layout on each display.
 </p>
 
 <p align="center">
-  <a href="#install"><strong>Install FreeDock →</strong></a>
-  &nbsp;·&nbsp;
-  <a href="#features">Explore features</a>
-  &nbsp;·&nbsp;
-  <a href="docs/USAGE.md">User guide</a>
+  <a href="#install"><strong>Build and install</strong></a> ·
+  <a href="#window-switching">Window switching</a> ·
+  <a href="#quick-launch">Keyboard shortcuts</a> ·
+  <a href="docs/USAGE.md">User guide</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
 </p>
+
+![FreeDock running on macOS with a light vertical dock for Photos, Freeform, Preview and Music and a dark horizontal dock for everyday apps and a folder stack](docs/readme/multiple-docks.webp)
 
 <p align="center">
-  <a href="https://github.com/Rubyherp/FreeDock/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Rubyherp/FreeDock/ci.yml?branch=main&amp;label=CI" alt="CI status"></a>
-  <a href="#requirements"><img src="https://img.shields.io/badge/macOS-12%2B-blue" alt="macOS 12 or later; see requirements"></a>
-  <a href="#requirements"><img src="https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-grey" alt="Apple Silicon and Intel"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+  <a href="https://github.com/Rubyherp/FreeDock/actions/workflows/ci.yml"><img src="https://github.com/Rubyherp/FreeDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and test status"></a>
+  <img src="https://img.shields.io/badge/macOS-12%2B-333333" alt="macOS 12 or later">
+  <img src="https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-555555" alt="Apple Silicon and Intel">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22863a" alt="MIT license"></a>
 </p>
 
-<p align="center">
-  <img src="docs/readme/multiple-docks.webp" width="880" alt="A vertical light dock for creative tools and a horizontal dark dock for everyday apps over a sunset landscape">
-  <br><sub>Two independent docks on one desktop. Staged with sample apps and custom icons.</sub>
-</p>
-
-## Features
-
-Keep everyday apps in one dock and project tools in another. FreeDock runs alongside the macOS Dock, with independent layouts for the way you use your Mac.
-
-| Make it yours | What you can do |
-| --- | --- |
-| **Give each workspace its own dock** | Add horizontal or vertical docks on any display, each with its own apps, size, magnification and auto-hide behavior. |
-| **Change gears with profiles** | Switch layouts from the menu bar or a shortcut. Automate switches when an app becomes active or a display connects. |
-| **Keep files within reach** | Pin documents and folders, browse folder stacks, and add Downloads or Recent Files. Drag items between docks; hold Option to copy. |
-| **Find the right window** | Preview an app’s windows across displays and Spaces, then focus the one you need. Live thumbnails use optional Screen Recording access. |
-| **Launch from the keyboard** | Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>Space</kbd> to search the nearest dock with Quick Launch. Shortcuts are configurable. |
-| **Match your desktop** | Choose glass, light or dark; adjust opacity, blur, corners and shadows; reuse a theme across docks. |
-
-<p align="center">
-  <img src="docs/readme/appearance.webp" width="800" alt="FreeDock Settings showing the Workday profile with Everyday and Studio docks, a live preview and three appearance choices">
-  <br><sub>Preview your changes as you adjust each dock.</sub>
-</p>
-
-<details>
-<summary><strong>See window previews in action</strong></summary>
-
-<p align="center">
-  <img src="docs/readme/window-switcher.webp" width="880" alt="FreeDock window switcher beside the Studio dock with three sample illustrations and their titles">
-</p>
-
-Window switching requires Accessibility access. Without Screen Recording access, FreeDock shows window titles and app icons instead of live thumbnails.
-
-</details>
-
-Native context menus, running indicators, session undo, configuration backups and import/export round out the workflow. FreeDock supports VoiceOver, keyboard navigation, Reduce Motion and Increased Contrast. [See the full feature guide →](docs/USAGE.md#features-in-detail)
+FreeDock runs alongside the macOS Dock. Each dock has its own apps, files, folders, appearance and auto-hide settings. A **profile** saves a whole layout. Switch profiles with a shortcut, or have FreeDock switch automatically when you connect a display or bring an app to the front.
 
 ## Install
 
-**FreeDock currently installs from source.** There is no prebuilt release to download. You will need Terminal and a Swift 6 toolchain; no Apple Developer membership is needed to build locally.
+Build from source on a Mac with **Swift 6 or later**, Git and `make`. No Apple Developer membership is required.
 
-### Requirements
+```bash
+git clone https://github.com/Rubyherp/FreeDock.git
+cd FreeDock
+make run
+```
 
-| | Requirement |
+This builds `build/FreeDock.app`, quits any running copy and opens the new one. To keep it in Applications, quit FreeDock and drag the bundle there in Finder.
+
+<details>
+<summary>Build tools and macOS compatibility</summary>
+
+Run `swift --version` to check your toolchain. If the tools are missing, run `xcode-select --install` or follow [Swift’s macOS setup guide](https://www.swift.org/install/macos/).
+
+The app targets macOS 12 and later on Apple Silicon and Intel. Your build machine must support Swift 6. CI runs on macOS 15, and launch at login requires macOS 13 or later.
+
+Use `make bundle` to build without launching or `make release` for a universal build. [Build commands and signing details](docs/USAGE.md#build-and-development-commands)
+
+</details>
+
+## Set up your docks
+
+1. **Fill the starter dock.** Drag apps, files or folders from Finder. To bring over your existing pins, open **Settings → Content → Import from macOS Dock**.
+2. **Add a second dock.** Click FreeDock’s grid icon in the menu bar and choose **New Dock → Vertical** or **Horizontal**. Drag an item between docks to move it, or hold <kbd>⌥</kbd> to copy it.
+3. **Keep docks in place.** Choose **Lock Dock Positions** to prevent accidental moves. Use **New Profile…** in the profile menu to set up another workspace.
+
+| Browse a folder | Style each dock |
 | --- | --- |
-| macOS | **12 or later** is the app’s deployment target. CI runs on **macOS 15**; older versions are not tested by current CI. Launch at login requires macOS 13+. |
-| Mac | Apple Silicon or Intel. The quick install builds for your Mac’s architecture. |
-| Build tools | Git, `make` and **Swift 6 or later**. Use Xcode or Command Line Tools that include Swift 6, on a compatible macOS version. |
+| [![A vertical dock with the Field Notes folder open as a grid of subfolders](docs/readme/folder-stack.webp)](docs/readme/folder-stack.webp) | [![FreeDock Settings showing the Everyday and Studio docks, a live preview, appearance choices and opacity](docs/readme/appearance.webp)](docs/readme/appearance.webp) |
+| Click a pinned folder to browse it in a grid or list. Press <kbd>Return</kbd> to open a subfolder and <kbd>⌘</kbd> <kbd>←</kbd> to go back. | Choose Glass, Light or Dark, then adjust opacity, blur, corners and shadows. Save a theme to reuse it on another dock. |
 
-1. **Check your build tools.** In Terminal, run:
+## Window switching
 
-   ```bash
-   swift --version
-   git --version
-   make --version
-   ```
+Have several Firefox windows open? Hover over Firefox in FreeDock, then click the window you want. The same gesture works with other apps that have multiple windows.
 
-   Swift should report version 6 or later. If tools are missing, install Apple’s Command Line Tools with `xcode-select --install`, then check again. [Swift’s macOS setup guide](https://www.swift.org/install/macos/) has more options.
+![FreeDock showing three of four Firefox windows, with Color Study marked Current, Trail Guide selected and Trip Planner beside it](docs/readme/window-switcher.webp)
 
-2. **Build and launch FreeDock.**
+For keyboard control, right-click the app and choose **Show Windows…**. Use <kbd>Tab</kbd> or the arrow keys to move between windows, <kbd>Return</kbd> to switch and <kbd>Esc</kbd> to dismiss. In the screenshot, pressing <kbd>Return</kbd> switches from **Color Study** to **Trail Guide**.
 
-   ```bash
-   git clone https://github.com/Rubyherp/FreeDock.git
-   cd FreeDock
-   make run
-   ```
+Each browser window gets one card showing its active tab. To see two tabs side by side in the switcher, move one into a separate window.
 
-   This creates `build/FreeDock.app` and opens it. Future launches can open that bundle directly. `make run` quits any running FreeDock before launching the new build.
+Enable **Accessibility** in [Settings → Privacy](#permissions-and-privacy) to switch windows. Add **Screen Recording** for live thumbnails.
 
-3. **Keep it in Applications (optional).** Quit FreeDock, copy `build/FreeDock.app` into your Applications folder in Finder, then open that copy.
+## Quick Launch
 
-Use `make bundle` to build without launching. [Build commands and signing details →](docs/USAGE.md#build-and-development-commands)
+Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>Space</kbd> and start typing. The dock nearest your pointer highlights matches. In this example, `ma` finds **Mail** and **Maps**.
 
-## Make your first dock
+![Quick Launch with ma typed in the search field, Mail selected and Maps highlighted as the second match](docs/readme/quick-launch.webp)
 
-1. Click FreeDock’s grid icon in the menu bar and choose **New Dock → Horizontal** or **Vertical**.
-2. Drag apps, files or folders from Finder into the dock. Right-click an item for more actions.
-3. Open **Settings…** to adjust appearance and behavior, or create a profile for another activity.
-4. Choose **Lock Dock Positions** from the menu bar when your layout feels right.
+| Default shortcut | Action |
+| --- | --- |
+| <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Space</kbd> | Show or hide your docks |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>Space</kbd> | Toggle Quick Launch |
+| Arrow keys or <kbd>Tab</kbd> | Move between matches |
+| <kbd>Return</kbd> / <kbd>Esc</kbd> | Open the selection or dismiss the search |
 
-> On first launch FreeDock creates a starter dock with a few common apps already in it; edit it, add another with **New Dock**, or delete it — nothing is locked.
-
-The welcome guide opens on first launch. Reopen it any time with **Welcome to FreeDock…** in the menu bar.
+You can change the global shortcuts and assign a shortcut to each profile in Settings. [Explore profiles, smart stacks and more](docs/USAGE.md#features-in-detail)
 
 ## Permissions and privacy
 
-The launcher works without optional macOS permissions. Enable these in **Settings → Privacy** when you want window features:
+Launching apps and browsing folders work without extra permissions. For window switching, open **Settings → Privacy**.
 
-| Permission | What it enables |
-| --- | --- |
-| Accessibility | Discovering and focusing application windows |
-| Screen Recording | Live window thumbnails; title and app-icon cards work without it |
+- **Accessibility** lets FreeDock find and focus individual windows.
+- **Screen Recording** adds live thumbnails to window previews. Without it, you still see app icons and window titles.
 
-Window discovery and thumbnails stay on your Mac; thumbnails are cached in memory and never saved to disk. Recent Files tracks documents opened through FreeDock, keeps the 50 most recent, and can be cleared. The app has no networking code, analytics, telemetry, ads, accounts or paywalls.
+Thumbnails stay in memory. FreeDock keeps your configuration and recent activity on your Mac and has no analytics or accounts. Exports omit recent activity, but pinned paths, bookmarks and automation rules can identify you. [Check an export before sharing](docs/USAGE.md#sharing-an-export).
 
-Configuration and profile exports exclude recent activity. Pinned paths and bookmarks can still reveal personal details. [Review your export before sharing it](docs/USAGE.md#sharing-an-export).
+## Contribute
 
-Local builds are ad-hoc signed, so rebuilding may require granting window permissions again. [Configuration, recovery and signing →](docs/USAGE.md)
+FreeDock uses SwiftUI and AppKit with no third-party dependencies. Run `make ci` before submitting code.
 
-## Help and contribute
+[Report a bug or request a feature](https://github.com/Rubyherp/FreeDock/issues/new/choose) · [Contributing guide](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Performance](docs/PERFORMANCE.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability privately](SECURITY.md)
 
-FreeDock is actively developed in SwiftUI and AppKit, with no third-party dependencies. Bug reports, design feedback, documentation and focused feature proposals are welcome.
+<details>
+<summary>Support FreeDock</summary>
 
-- [Report a bug or request a feature](https://github.com/Rubyherp/FreeDock/issues/new/choose)
-- [Read the user guide](docs/USAGE.md) · [Roadmap](docs/ROADMAP.md) · [Performance notes](docs/PERFORMANCE.md)
-- [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Report a security issue privately](SECURITY.md)
+Every feature is free. If FreeDock helps you, [buy me a coffee](https://www.buymeacoffee.com/thksalot) to support development and my studies.
 
-Before opening a code PR, run `make ci` (Swift formatting, whitespace checks and tests). See [Contributing](CONTRIBUTING.md) for the full CI requirements.
+<a href="https://www.buymeacoffee.com/thksalot"><img src="docs/qr-code.png" width="100" alt="Scan to support FreeDock on Buy Me a Coffee"></a>
 
-## Support FreeDock
+</details>
 
-Every feature is free. If FreeDock earns a place on your desktop, you can support development and the maintainer’s studies:
-
-<p align="center">
-  <a href="https://www.buymeacoffee.com/thksalot"><strong>Buy me a coffee</strong></a><br><br>
-  <a href="https://www.buymeacoffee.com/thksalot"><img src="docs/qr-code.png" width="100" alt="Scan to support FreeDock on Buy Me a Coffee"></a>
-</p>
-
-## License
-
-[MIT](LICENSE) — Copyright (c) 2026 Rubyherp. [Artwork and screenshot sources](docs/readme/README.md).
+[MIT license](LICENSE) · © 2026 Rubyherp · [Artwork and screenshot credits](docs/readme/README.md)
