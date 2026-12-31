@@ -178,6 +178,7 @@ final class DockApplicationWindowController {
     )
     appendCaptureOnlyWindows(
       to: &windows,
+      bundleIdentifier: bundleIdentifier,
       captureWindows: captureWindows,
       candidates: nativeResult.candidates,
       applicationDescriptors: descriptors
@@ -338,6 +339,7 @@ final class DockApplicationWindowController {
 
   private func appendCaptureOnlyWindows(
     to windows: inout [DockApplicationWindow],
+    bundleIdentifier: String,
     captureWindows: [DockWindowServerWindow],
     candidates: [DockApplicationWindowCandidate],
     applicationDescriptors:
@@ -365,7 +367,8 @@ final class DockApplicationWindowController {
       DockApplicationWindowPlanner
       .unrepresentedCaptureWindows(
         candidates: candidates,
-        captureWindows: captureWindows
+        captureWindows: captureWindows,
+        bundleIdentifier: bundleIdentifier
       )
     for capture in captureOnlyWindows {
       guard

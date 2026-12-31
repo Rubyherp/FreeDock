@@ -332,6 +332,45 @@ struct DockApplicationWindowTests {
     )
   }
 
+  @Test("Firefox's hidden helper does not add a card alongside real browser windows")
+  func firefoxHiddenHelper() {
+    let frame = CGRect(x: 0, y: 482, width: 500, height: 500)
+    let captures = [
+      serverWindow(id: 1, title: "Trail Guide"),
+      serverWindow(id: 2, title: "", frame: frame, isOnScreen: false),
+      serverWindow(id: 3, title: "Other Desktop", frame: frame, isOnScreen: false),
+      serverWindow(id: 4, title: nil, frame: frame, isOnScreen: true),
+      serverWindow(id: 5, title: nil, isOnScreen: false),
+    ]
+    let candidates = [candidate(title: "Trail Guide")]
+    let extras = DockApplicationWindowPlanner.unrepresentedCaptureWindows(
+      candidates: candidates, captureWindows: captures, bundleIdentifier: "org.mozilla.firefox"
+    )
+    #expect(extras.map(\.windowID) == [3, 4, 5])
+
+    let otherApp = DockApplicationWindowPlanner.unrepresentedCaptureWindows(
+      candidates: candidates, captureWindows: captures, bundleIdentifier: "com.example.editor"
+    )
+    #expect(otherApp.map(\.windowID) == [2, 3, 4, 5])
+  }
+
+  @Test("An untitled Firefox window with an Accessibility match keeps its preview")
+  func firefoxUntitledAccessibleWindow() {
+    let frame = CGRect(x: 0, y: 482, width: 500, height: 500)
+    let candidates = [candidate(title: nil, frame: frame, isMinimized: true)]
+    let captures = [serverWindow(id: 1, title: "", frame: frame, isOnScreen: false)]
+    let windows = DockApplicationWindowPlanner.windows(
+      from: candidates, captureWindows: captures
+    )
+    #expect(windows.map(\.captureWindowID) == [1])
+    #expect(windows.first?.isMinimized == true)
+    #expect(
+      DockApplicationWindowPlanner.unrepresentedCaptureWindows(
+        candidates: candidates, captureWindows: captures, bundleIdentifier: "org.mozilla.firefox"
+      ).isEmpty
+    )
+  }
+
   @Test("Blank metadata is not representation evidence")
   func blankMetadataDoesNotDeduplicate() {
     let blankCandidate = candidate(
