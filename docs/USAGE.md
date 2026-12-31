@@ -44,6 +44,17 @@ make release VERSION=1.0.0 BUILD=1
 
 Use the app bundle rather than `swift run`: the bare executable lacks the bundle metadata that makes FreeDock a menu-bar agent.
 
+### Installing with Homebrew
+
+[Formula/freedock.rb](../Formula/freedock.rb) builds an optimised host-architecture release bundle from source using `./scripts/build.sh --release --host-arch --disable-sandbox` and installs `FreeDock.app` alongside a `freedock` launcher script:
+
+```bash
+brew tap Rubyherp/freedock https://github.com/Rubyherp/FreeDock.git
+brew install --HEAD Rubyherp/freedock/freedock
+```
+
+To pull newer commits later, run `brew upgrade --fetch-HEAD freedock`. If you copied `FreeDock.app` into `/Applications`, copy it again after upgrading.
+
 ## Configuration and recovery
 
 Profiles, docks, themes, shortcuts and automation live in `~/.config/freedock.json` (format 11, which reads older files). Recent files and applications live in the separate `~/.config/freedock.history.json`. Custom item artwork is deduplicated by SHA-256 in `~/.config/freedock.icons/` and embedded in exports, so a profile stays portable.
@@ -66,7 +77,7 @@ Configuration and profile files have a **16 MiB** limit, including embedded artw
 
 Local builds are ad-hoc signed. Rebuilding can change the signature and require Accessibility or Screen Recording access to be granted again in System Settings. The launcher itself needs neither permission.
 
-There are currently no published releases. A downloaded app that is not signed with Developer ID and notarized can be blocked by Gatekeeper. Building from source is the current installation route.
+There are currently no published binary releases. A downloaded app that is not signed with Developer ID and notarized can be blocked by Gatekeeper. Building from source (directly or via the Homebrew formula) is the current installation route.
 
 The [release workflow](../.github/workflows/release.yml) supports Developer ID signing, notarization, stapling, DMG/ZIP packaging and SHA-256 checksums when the maintainer configures the required credentials. Manual rehearsals can run without Apple credentials. Public releases require signing and notarization of both the app and the disk image. See [Contributing](../CONTRIBUTING.md#releases-maintainers) for release maintenance.
 

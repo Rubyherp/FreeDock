@@ -1,6 +1,6 @@
 #!/bin/bash
 # FreeDock build helper
-# Usage: ./scripts/build.sh [--release] [--version X.Y.Z] [--build N] [--help]
+# Usage: ./scripts/build.sh [--release] [--host-arch] [--disable-sandbox] [--version X.Y.Z] [--build N] [--help]
 
 set -euo pipefail
 
@@ -12,8 +12,10 @@ SUPPORT_QR_SOURCE="$PROJECT_DIR/docs/qr-code.png"
 VERSION="1.0.0"
 BUILD="1"
 RELEASE=0
+HOST_ARCH=0
+DISABLE_SANDBOX=0
 
-USAGE="Usage: ./scripts/build.sh [--release] [--version X.Y.Z] [--build N] [--help]"
+USAGE="Usage: ./scripts/build.sh [--release] [--host-arch] [--disable-sandbox] [--version X.Y.Z] [--build N] [--help]"
 
 usage() {
     printf '%s\n' "$USAGE"
@@ -30,6 +32,14 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --release)
             RELEASE=1
+            shift
+            ;;
+        --host-arch)
+            HOST_ARCH=1
+            shift
+            ;;
+        --disable-sandbox)
+            DISABLE_SANDBOX=1
             shift
             ;;
         --version)
@@ -67,13 +77,19 @@ fi
 echo "==> Building FreeDock..."
 cd "$PROJECT_DIR"
 
-if [ "$RELEASE" -eq 1 ]; then
-    BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
-    swift build -c release --arch arm64 --arch x86_64
-else
-    BIN_PATH="$(swift build --show-bin-path)"
-    swift build
+SWIFT_BUILD_ARGS=()
+if [ "$DISABLE_SANDBOX" -eq 1 ]; then
+    SWIFT_BUILD_ARGS+=(--disable-sandbox)
 fi
+if [ "$RELEASE" -eq 1 ]; then
+    SWIFT_BUILD_ARGS+=(-c release)
+    if [ "$HOST_ARCH" -eq 0 ]; then
+        SWIFT_BUILD_ARGS+=(--arch arm64 --arch x86_64)
+    fi
+fi
+
+BIN_PATH="$(swift build ${SWIFT_BUILD_ARGS[@]+"${SWIFT_BUILD_ARGS[@]}"} --show-bin-path)"
+swift build ${SWIFT_BUILD_ARGS[@]+"${SWIFT_BUILD_ARGS[@]}"}
 BINARY="$BIN_PATH/$APP_NAME"
 
 APP_BUNDLE="$PROJECT_DIR/build/$APP_NAME.app"
