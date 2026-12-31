@@ -30,7 +30,17 @@ FreeDock runs alongside the macOS Dock. Each dock has its own apps, files, folde
 
 ## Install
 
-Build from source on a Mac with **Swift 6 or later**, Git and `make`. No Apple Developer membership is required.
+Build from source on a Mac with **Swift 6 or later** (no Apple Developer membership required).
+
+**With Homebrew** (builds from source via this repository’s tap):
+
+```bash
+brew tap Rubyherp/freedock https://github.com/Rubyherp/FreeDock.git
+brew install --HEAD Rubyherp/freedock/freedock
+freedock
+```
+
+**Or clone and run with `make`:**
 
 ```bash
 git clone https://github.com/Rubyherp/FreeDock.git
@@ -38,7 +48,7 @@ cd FreeDock
 make run
 ```
 
-This builds `build/FreeDock.app`, quits any running copy and opens the new one. To keep it in Applications, quit FreeDock and drag the bundle there in Finder.
+`make run` builds `build/FreeDock.app`, quits any running copy and opens the new one. To keep FreeDock in Applications, quit it and drag `FreeDock.app` there in Finder (with Homebrew, copy `$(brew --prefix freedock)/FreeDock.app` into `/Applications`).
 
 <details>
 <summary>Build tools and macOS compatibility</summary>
