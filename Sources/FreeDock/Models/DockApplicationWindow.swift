@@ -175,7 +175,8 @@ enum DockApplicationWindowPlanner {
 
   static func unrepresentedCaptureWindows(
     candidates: [DockApplicationWindowCandidate],
-    captureWindows: [DockWindowServerWindow]
+    captureWindows: [DockWindowServerWindow],
+    bundleIdentifier: String? = nil
   ) -> [DockWindowServerWindow] {
     let matches = captureMatches(
       candidates: selectedCandidates(from: candidates),
@@ -202,6 +203,15 @@ enum DockApplicationWindowPlanner {
       ) {
         remainingCandidates.remove(at: index)
       } else {
+        // Firefox keeps a blank 500 × 500 helper in WindowServer. Only skip
+        // unmatched captures so a real AX window of the same size still works.
+        if bundleIdentifier == "org.mozilla.firefox",
+          !capture.isOnScreen,
+          capture.frame.size == CGSize(width: 500, height: 500),
+          capture.title?.trimmedNonEmpty == nil
+        {
+          continue
+        }
         result.append(capture)
       }
     }
