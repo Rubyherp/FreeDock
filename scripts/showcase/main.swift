@@ -1,7 +1,8 @@
 import AppKit
+import ScreenCaptureKit
 import SwiftUI
 
-// Standalone entry point for the temporary showcase build. Never start the dock delegate.
+// The social card is the only offscreen render. README images use live windows below.
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -40,7 +41,7 @@ func col(_ v: Int) -> Color {
   win.close()
   return NSImage(data: data)!
 }
-// All wallpaper and thumbnail artwork is drawn here.
+// Original illustration for the social card.
 struct Lake: View {
   let style: Int
   var body: some View {
@@ -115,139 +116,6 @@ struct Lake: View {
     }
   }
 }
-// Fictional icons for the live shelf and Settings preview.
-struct Tile: View {
-  let index: Int
-  var body: some View {
-    let palette = [
-      [0x26dcfb, 0x0162ee], [0xffbc56, 0xff5639], [0x6ae6c4, 0x039881], [0xc486ff, 0x6037ff],
-      [0xff85af, 0xd92177], [0x364c74, 0x0c152e], [0xffdc56, 0xfa901e], [0x88b2ff, 0x473ee4],
-      [0x31d9eb, 0x2168da], [0xfa99ce, 0x9e36ad], [0x55dbe8, 0x099273],
-    ]
-    let colors = palette[index].map(col)
-    ZStack {
-      RoundedRectangle(cornerRadius: 21, style: .continuous).fill(
-        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-      Canvas { ctx, _ in
-        func line(_ coords: [(Int, Int)], width: Double = 6) {
-          var p = Path()
-          for (i, pt) in coords.enumerated() {
-            let pos = CGPoint(x: pt.0, y: pt.1)
-            if i == 0 { p.move(to: pos) } else { p.addLine(to: pos) }
-          }
-          ctx.stroke(
-            p, with: .color(.white),
-            style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
-        }
-        func circle(_ x: Double, _ y: Double, _ r: Double, _ color: Color = .white) {
-          ctx.fill(
-            Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-            with: .color(color))
-        }
-        switch index {
-        case 0:
-          line([(16, 29), (40, 47), (64, 29)])
-          line([(16, 41), (16, 57), (64, 57), (64, 41)], width: 5)
-        case 1: for i in 0..<3 { line([(22, 24 + i * 16), (i == 2 ? 42 : 58, 24 + i * 16)]) }
-        case 2:
-          circle(33, 34, 18)
-          circle(48, 47, 16, .white.opacity(0.6))
-          circle(28, 33, 3, colors[1])
-          circle(38, 33, 3, colors[1])
-        case 3:
-          line([(19, 41), (40, 19), (61, 41), (40, 62), (19, 41)])
-          circle(40, 41, 5)
-        case 4: line([(18, 39), (24, 39), (30, 26), (38, 55), (47, 19), (54, 43), (62, 43)])
-        case 5:
-          line([(18, 23), (35, 39), (18, 55)])
-          line([(41, 55), (60, 55)])
-        case 6:
-          circle(40, 40, 22)
-          circle(40, 40, 10, colors[1])
-        case 7:
-          line([(21, 53), (21, 37)])
-          line([(40, 53), (40, 20)])
-          line([(59, 53), (59, 29)])
-        case 8:
-          line([(16, 55), (32, 34), (43, 48), (52, 37), (65, 55), (16, 55)], width: 5)
-          circle(51, 23, 6)
-        case 9: for i in 0..<3 { circle(24 + Double(i) * 16, 40, 11, .white.opacity(0.7)) }
-        default: line([(21, 40), (34, 53), (59, 24)], width: 8)
-        }
-      }
-    }.frame(width: 80, height: 80)
-  }
-}
-let actions = DockContentActions(
-  onItemActivation: { _, _ in }, onItemTransfer: { _, _, _ in false }, onQuickLaunchDismiss: {},
-  onAddItemsRequested: {}, onAddSmartStackRequested: { _ in }, onFolderOptionsChanged: { _, _ in },
-  hasRecentFiles: { false }, onClearRecentFilesRequested: {},
-  onOpenDocumentWithApplication: { _, _ in }, onOpenFilesWithApplication: { _, _ in false },
-  onCanOpenFilesWithApplication: { _, _ in false }, onChooseFilesForApplication: { _ in },
-  onCanMoveFilesToTrash: { _ in false }, onMoveFilesToTrash: { _ in false },
-  onEmptyTrashRequested: {}, onRenameItemRequested: { _ in }, onChooseCustomIconRequested: { _ in },
-  onRestoreOriginalIconRequested: { _ in }, onApplicationHoverChanged: { _, _, _ in },
-  onShowApplicationWindows: { _, _ in }, onEnableWindowThumbnails: {},
-  isWindowPreviewAccessibilityTrusted: { true }, isWindowPreviewScreenCaptureTrusted: { true },
-  onDismissWindowPreview: {})
-@MainActor func shelf(_ c: DockConfig) -> some View {
-  let panel = DockPanel(dockID: c.id, contentRect: NSRect(x: 0, y: 0, width: 400, height: 80))
-  return DockContentView(
-    panel: panel, profileID: UUID(), items: .constant(c.items), orientation: c.orientation,
-    state: DockState(config: c), itemDragCoordinator: DockItemDragCoordinator(), actions: actions
-  ).fixedSize()
-}
-let icons = (0...10).map { photo("tile" + String($0), 90, 90, Tile(index: $0)) }
-// Preview supplies an existing path for availability checks. Custom artwork overrides its icon.
-let items = icons.enumerated().map { i, img in
-  DockItem(
-    kind: .application, path: "/System/Applications/Preview.app", label: "Studio \(i)",
-    customIconData: img.tiffRepresentation)
-}
-var everyday = DockConfig(
-  name: "Everyday", iconSize: 60,
-  items: Array(items.prefix(4)) + [.separator()] + Array(items[4...6]), magnificationEnabled: false,
-  itemSpacing: 5, appearance: .dark, surfaceOpacity: 0.86, cornerRadius: 23,
-  showRunningIndicators: false)
-let project = DockConfig(
-  name: "Studio", orientation: .vertical, iconSize: 56, items: Array(items[7...]),
-  magnificationEnabled: false, itemSpacing: 5, appearance: .light, surfaceOpacity: 0.9,
-  cornerRadius: 22, showRunningIndicators: false)
-_ = photo(
-  "multiple", 920, 488,
-  ZStack {
-    Lake(style: 0)
-    shelf(project).offset(x: -381, y: -17)
-    shelf(everyday).offset(x: 52, y: 150)
-  })
-let model = WindowPreviewThumbnailModel()
-let appID = UUID()
-let windows = ["Violet Lake", "Morning Tide", "Sunset Ridge"].enumerated().map { i, title in
-  DockApplicationWindow(
-    id: UUID(), applicationInstanceID: appID, applicationName: "Studio", title: title,
-    captureWindowID: UInt32(i + 1), isMinimized: false, isApplicationHidden: false,
-    isOnScreen: true, canFocusExactly: true, isMain: i == 0, isFocused: i == 0)
-}
-for i in 0..<3 { model.images[windows[i].id] = photo("lake" + String(i), 332, 192, Lake(style: i)) }
-let panel = WindowPreviewView(
-  applicationName: "Studio", applicationIcon: icons[8], windows: windows, thumbnailModel: model,
-  isThumbnailCaptureEnabled: true, keyboardSelectedWindowID: nil, onWindowSelected: { _ in },
-  onEnableWindowThumbnails: {}, onHoverChanged: { _ in }, onClose: {})
-_ = photo(
-  "switcher", 800, 460,
-  ZStack {
-    Lake(style: 1)
-    shelf(project).offset(x: -323, y: 0)
-    panel.frame(width: 560, height: 186).offset(x: 12, y: -36)
-  }, dark: true)
-everyday.magnificationEnabled = true
-everyday.appearance = .glass
-everyday.showRunningIndicators = true
-let profile = DockProfile(name: "Workday", docks: [everyday, project])
-let store = DockPreferencesStore(
-  profiles: [profile], activeProfileID: profile.id, onChange: { _, _ in },
-  onManagementAction: { _ in })
-_ = photo("settings", 940, 740, DockPreferencesView(store: store))
 _ = photo(
   "social", 640, 320,
   ZStack {
@@ -258,3 +126,166 @@ _ = photo(
       Text("Independent docks for macOS").font(.system(size: 20, weight: .medium))
     }.foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 10, y: 3)
   })
+
+@available(macOS 14.4, *)
+@MainActor
+func capture(_ root: URL) async throws {
+  let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath()
+  // AppDelegate creates its ConfigManager immediately. Never let it open a real profile.
+  guard home.path == root.appendingPathComponent("home").resolvingSymlinksInPath().path,
+    let wallpaper = NSImage(contentsOf: root.appendingPathComponent("wallpaper.jpg"))
+  else { throw CocoaError(.fileReadInvalidFileName) }
+  let screen = NSScreen.screens[0]
+  let stage = NSWindow(
+    contentRect: NSRect(x: 0, y: 0, width: 1040, height: 490),
+    styleMask: .borderless, backing: .buffered, defer: false)
+  stage.hasShadow = false
+  stage.isReleasedWhenClosed = false
+  stage.contentView = NSHostingView(
+    rootView: GeometryReader { bounds in
+      Image(nsImage: wallpaper).resizable().scaledToFill()
+        .frame(width: bounds.size.width, height: bounds.size.height)
+        .offset(y: bounds.size.width > 1000 ? 40 : 0)
+        .clipped()
+    })
+  stage.ignoresMouseEvents = true
+  stage.center()
+  stage.orderFrontRegardless()
+
+  func shot(_ name: String, _ windows: [NSWindow], _ frame: CGRect) async throws {
+    try await Task.sleep(for: .milliseconds(750))
+    // Capture only the windows named by this scene. Never fall back to the whole display.
+    let content = try await SCShareableContent.currentProcess
+    let ids = Set(windows.map { CGWindowID($0.windowNumber) })
+    let selected = content.windows.filter { ids.contains($0.windowID) }
+    guard selected.count == ids.count,
+      let display = content.displays.first(where: {
+        $0.displayID == CGMainDisplayID()
+      })
+    else { throw CocoaError(.fileReadUnknown) }
+    let filter = SCContentFilter(display: display, including: selected)
+    let config = SCStreamConfiguration()
+    config.sourceRect = CGRect(
+      x: frame.minX, y: screen.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+    config.width = Int(frame.width * 2)
+    config.height = Int(frame.height * 2)
+    config.showsCursor = false
+    config.colorSpaceName = CGColorSpace.sRGB
+    let image = try await SCScreenshotManager.captureImage(
+      contentFilter: filter, configuration: config)
+    guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    else { throw CocoaError(.fileWriteUnknown) }
+    print("Captured \(name) at \(image.width) × \(image.height)")
+    try png.write(to: root.appendingPathComponent(name + ".png"))
+  }
+
+  func pin(_ name: String) throws -> DockItem {
+    let base =
+      name == "Finder"
+      ? "/System/Library/CoreServices"
+      : (name == "Safari" ? "/Applications" : "/System/Applications")
+    let url = URL(fileURLWithPath: base).appendingPathComponent(name + ".app")
+    guard let item = DockItem.pinnedItem(at: url.resolvingSymlinksInPath()) else {
+      throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: url.path])
+    }
+    return item
+  }
+  let project = home.appendingPathComponent("Field Notes")
+  for name in [
+    "Audio", "Contact Sheets", "Drafts", "Edits", "Exports", "Locations", "Maps", "Negatives",
+    "Photos", "Prints", "References", "Research", "Selects", "Sources", "Video",
+  ] {
+    try FileManager.default.createDirectory(
+      at: project.appendingPathComponent(name), withIntermediateDirectories: true)
+  }
+  let folder = DockItem(
+    kind: .folder, path: project.path, folderOptions: FolderStackOptions(presentation: .grid))
+  let work = DockConfig(
+    name: "Everyday", iconSize: 74,
+    items: try ["Finder", "Safari", "Messages", "Mail", "Maps", "Notes", "Reminders"].map(pin)
+      + [.separator(), folder],
+    autoHideWhenDocked: false, magnificationEnabled: false, itemSpacing: 5,
+    appearance: .dark, surfaceOpacity: 0.84, cornerRadius: 27, showRunningIndicators: false)
+  let studio = DockConfig(
+    name: "Studio", orientation: .vertical, iconSize: 68,
+    items: try ["Photos", "Freeform", "Preview", "Music"].map(pin),
+    autoHideWhenDocked: false, magnificationEnabled: false, itemSpacing: 4,
+    appearance: .light, surfaceOpacity: 0.86, cornerRadius: 25, showRunningIndicators: false)
+  let delegate = AppDelegate()
+  delegate.configManager.config = AppConfig(profiles: [
+    DockProfile(name: "Workday", docks: [work, studio])
+  ])
+  delegate.restoreDocks()
+  guard let horizontal = delegate.dockPanels[work.id], let vertical = delegate.dockPanels[studio.id]
+  else { throw CocoaError(.fileReadUnknown) }
+  let scene = stage.frame
+  horizontal.setFrameOrigin(
+    CGPoint(x: scene.maxX - horizontal.frame.width - 43, y: scene.minY + 50))
+  vertical.setFrameOrigin(CGPoint(x: scene.minX + 46, y: scene.midY - vertical.frame.height / 2))
+  try await shot("multiple", [stage, horizontal, vertical], scene)
+
+  // Search through the dock’s own field without sending system-wide keystrokes.
+  delegate.tearDownDock(studio.id)
+  delegate.dockStates[work.id]?.appearance = .light
+  delegate.toggleQuickLaunch()
+  try await Task.sleep(for: .milliseconds(400))
+  horizontal.setFrameOrigin(
+    CGPoint(x: scene.midX - horizontal.frame.width / 2, y: scene.midY - horizontal.frame.height / 2)
+  )
+  guard let input = horizontal.firstResponder as? NSTextView else {
+    throw CocoaError(.fileReadUnknown)
+  }
+  input.insertText("ma", replacementRange: NSRange(location: 0, length: input.string.utf16.count))
+  try await shot("quick", [stage, horizontal], horizontal.frame.insetBy(dx: -42, dy: -35))
+  guard input.string == "ma" else {
+    print("Quick Launch input changed during capture. Leave the keyboard idle and try again.")
+    throw CocoaError(.userCancelled)
+  }
+  delegate.endQuickLaunch(reactivatePreviousApplication: false)
+  delegate.closeAllDockPanels()
+
+  // Open the sample folder through the same action as an item click.
+  let files = DockConfig(
+    name: "Projects", orientation: .vertical, iconSize: 64,
+    items: try [pin("Finder"), pin("Preview"), folder, pin("Notes"), pin("Photos")],
+    autoHideWhenDocked: false, magnificationEnabled: false, itemSpacing: 3,
+    appearance: .dark, surfaceOpacity: 0.93, cornerRadius: 22, showRunningIndicators: false)
+  let saved = delegate.configManager.config
+  delegate.configManager.config = AppConfig(docks: [files])
+  delegate.restoreDocks()
+  guard let shelf = delegate.dockPanels[files.id] else { throw CocoaError(.fileReadUnknown) }
+  stage.setFrame(NSRect(x: 52, y: 100, width: 724, height: 560), display: true)
+  shelf.setFrameOrigin(
+    CGPoint(x: stage.frame.minX + 38, y: stage.frame.midY - shelf.frame.height / 2))
+  let source = CGRect(
+    x: shelf.frame.minX, y: shelf.frame.midY - 32, width: shelf.frame.width, height: 64)
+  delegate.activateDockItem(folder, sourceRect: source, in: shelf)
+  guard let stack = shelf.childWindows?.first else { throw CocoaError(.fileReadUnknown) }
+  try await shot("folder", [stage, shelf, stack], stage.frame)
+  delegate.closeAllDockPanels()
+
+  delegate.configManager.config = saved
+  stage.orderOut(nil)
+  delegate.showPreferences()
+  guard let preferences = delegate.preferencesWindowController?.window else {
+    throw CocoaError(.fileReadUnknown)
+  }
+  preferences.center()
+  try await shot("settings", [preferences], preferences.frame)
+}
+
+if #available(macOS 14.4, *) {
+  Task { @MainActor in
+    do {
+      try await capture(output)
+      exit(0)
+    } catch {
+      print(error)
+      exit(1)
+    }
+  }
+  app.run()
+} else {
+  print("Live captures require macOS 14.4 or newer.")
+  exit(1)
+}
