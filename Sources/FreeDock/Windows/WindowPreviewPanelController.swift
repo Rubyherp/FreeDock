@@ -296,11 +296,12 @@ final class WindowPreviewPanelController {
     else {
       return
     }
-    guard let token = hoverState.endIconHover() else {
+    if let token = hoverState.endIconHover() {
+      scheduleClose(token: token)
+    } else if !hoverState.isPresented {
+      // Panel entry can arrive before icon exit. Only tear down a cancelled load.
       close(resetNativeController: false)
-      return
     }
-    scheduleClose(token: token)
   }
 
   func showExplicit(

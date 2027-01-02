@@ -118,7 +118,7 @@ struct WindowPreviewView: View {
     }
     .shadow(color: .black.opacity(0.16), radius: 16, y: 6)
     .contentShape(Rectangle())
-    .onHover(perform: onHoverChanged)
+    .onPanelHover(onHoverChanged)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("\(applicationName) windows")
   }
@@ -297,7 +297,13 @@ struct WindowPreviewView: View {
     .buttonStyle(.plain)
     .focusable(false)
     .help(windowHelp(window))
-    .onHover { hoveredWindowID = $0 ? window.id : nil }
+    .onPanelHover { hovering in
+      if hovering {
+        hoveredWindowID = window.id
+      } else if hoveredWindowID == window.id {
+        hoveredWindowID = nil
+      }
+    }
     .overlay(alignment: .topTrailing) {
       if hoveredWindowID == window.id, window.canFocusExactly {
         HStack(spacing: 4) {
