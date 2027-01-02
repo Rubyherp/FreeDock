@@ -62,7 +62,15 @@ Rehearse packaging without Apple credentials or test signing after configuration
 gh workflow run release.yml -f version=1.0.0 -f dry_run=true
 ```
 
-For public releases, configure these GitHub Actions settings. Keep the private
+A version tag such as `v1.0.0` on a tested commit from `main` triggers publication.
+With no Apple credentials configured, the workflow publishes an ad-hoc signed
+universal app. The release notes disclose that macOS may block first launch.
+The workflow mounts the final DMG, checks the app signature, architectures,
+version and build, and publishes the DMG, ZIP, checksums and build provenance.
+Published tags and assets are immutable. Use a new version for each release.
+
+For optional Developer ID signing and notarization, configure **all** of the
+following settings. Partial configuration fails the build. Keep the private
 key and passwords out of the repository and workflow logs.
 
 | Setting | Value |
@@ -72,11 +80,8 @@ key and passwords out of the repository and workflow logs.
 | Secret `KEYCHAIN_PASSWORD` | Password for the temporary signing keychain |
 | Secrets `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_SPECIFIC_PASSWORD` | Apple account, team ID and app-specific password for notarization |
 
-After a successful signed rehearsal, push a new version tag such as `v1.0.0`
-on a tested commit from `main`. The tag supplies the app version and the run
-number supplies the build number. Publication requires a signed, notarized
-and stapled app and disk image. The workflow checks the final DMG and ZIP
-against `SHA256SUMS.txt` before publishing an immutable GitHub release.
+Rehearse after adding credentials. Both the app and disk image must pass
+notarization, stapling and Gatekeeper assessment in this mode.
 
 ## Reporting Bugs
 
