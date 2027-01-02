@@ -62,7 +62,29 @@ Rehearse packaging without Apple credentials or test signing after configuration
 gh workflow run release.yml -f version=1.0.0 -f dry_run=true
 ```
 
-A version tag such as `v1.0.0` on a tested commit from `main` triggers publication.
+### Publish and update Homebrew
+
+From a clean, tested `main` checkout synced with `origin/main`, run the following
+with a new, higher version. Use a Mac with Git, Ruby, and a current GitHub CLI
+authenticated as a maintainer. Keep the command running through both CI runs.
+
+```bash
+./scripts/publish.sh 1.0.1
+```
+
+The command pushes the version tag, waits for GitHub Actions to publish, then
+downloads the DMG and checks its workflow attestation and SHA-256. It opens a
+cask-only PR, waits for checks, merges the verified commit and syncs local
+`main`. A tag pushed by hand only publishes the release. The local command
+uses your GitHub login for the PR because the repository workflow token
+cannot open PRs. No extra GitHub secrets are needed.
+
+If interrupted, check the release and PR on GitHub. Re-run the same command
+to resume an existing tag or published release. Resolve failed workflows or
+incomplete drafts before retrying. Never move an existing release tag.
+
+### Signing and verification
+
 With no Apple credentials configured, the workflow publishes an ad-hoc signed
 universal app. The release notes disclose that macOS may block first launch.
 The workflow mounts the final DMG, checks the app signature, architectures,

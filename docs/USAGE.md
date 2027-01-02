@@ -46,14 +46,9 @@ Use the app bundle rather than `swift run`: the bare executable lacks the bundle
 
 ### Installing with Homebrew
 
-[Formula/freedock.rb](../Formula/freedock.rb) builds an optimised host-architecture release bundle from source using `./scripts/build.sh --release --host-arch --disable-sandbox` and installs `FreeDock.app` alongside a `freedock` launcher script:
-
-```bash
-brew tap Rubyherp/freedock https://github.com/Rubyherp/FreeDock.git
-brew install --HEAD Rubyherp/freedock/freedock
-```
-
-To pull newer commits later, run `brew upgrade --fetch-HEAD freedock`. If you copied `FreeDock.app` into `/Applications`, copy it again after upgrading.
+The [Homebrew cask](../Casks/freedock.rb) installs the universal app in Applications.
+The [source formula](../Formula/freedock.rb) compiles the latest `main` for your Mac and includes a `freedock` Terminal launcher. Choose one installation method.
+See the [installation guide](../README.md#install) for setup, updates and migration.
 
 ## Configuration and recovery
 
@@ -77,9 +72,7 @@ Configuration and profile files have a **16 MiB** limit, including embedded artw
 
 Local builds are ad-hoc signed. Rebuilding can change the signature and require Accessibility or Screen Recording access to be granted again in System Settings. The launcher itself needs neither permission.
 
-There are currently no published binary releases. A downloaded app that is not signed with Developer ID and notarized can be blocked by Gatekeeper. Building from source (directly or via the Homebrew formula) is the current installation route.
-
-The [release workflow](../.github/workflows/release.yml) supports Developer ID signing, notarization, stapling, DMG/ZIP packaging and SHA-256 checksums when the maintainer configures the required credentials. Manual rehearsals can run without Apple credentials. Public releases require signing and notarization of both the app and the disk image. See [Contributing](../CONTRIBUTING.md#releases-maintainers) for release maintenance.
+The [prebuilt releases](https://github.com/Rubyherp/FreeDock/releases) include SHA-256 checksums and GitHub build attestations. The cask verifies the downloaded DMG against its pinned checksum. The ad-hoc signature does not identify the developer to Apple. Gatekeeper may block first launch. See [Apple’s guidance](https://support.apple.com/en-us/102445) and the [release process](../CONTRIBUTING.md#releases-maintainers).
 
 ## Project and troubleshooting resources
 
