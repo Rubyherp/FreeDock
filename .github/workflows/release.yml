@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}
-      verified: ${{ steps.distribution.outputs.verified }}
+      notarized: ${{ steps.distribution.outputs.verified }}
     # Publishing is a separate job, so this one keeps a read-only token:
     # id-token/attestations are for build provenance only.
     permissions:
@@ -106,13 +106,15 @@ jobs:
             exit 1
           fi
 
-      - name: Require complete Apple credentials for publication
-        if: github.event_name == 'push'
+      - name: Select signing mode
         env:
           HAS_IDENTITY: ${{ vars.DEVELOPER_ID_APPLICATION != '' }}
+          ANY_APPLE_SECRET: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' || secrets.BUILD_CERTIFICATE_PASSWORD != '' || secrets.KEYCHAIN_PASSWORD != '' || secrets.APPLE_ID != '' || secrets.APPLE_TEAM_ID != '' || secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
         run: |
-          if [[ "$HAS_SIGNING_CERT" != true || "$HAS_NOTARY_CREDS" != true || "$HAS_IDENTITY" != true ]]; then
-            echo "::error::Publishing requires Developer ID signing and notarization. See CONTRIBUTING.md."
+          if [[ "$HAS_IDENTITY" == false && "$ANY_APPLE_SECRET" == false ]]; then
+            echo "Ad-hoc signed app without Apple notarization" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$HAS_SIGNING_CERT" != true || "$HAS_NOTARY_CREDS" != true || "$HAS_IDENTITY" != true ]]; then
+            echo "::error::Incomplete Apple credentials. Refusing to downgrade to ad-hoc signing."
             exit 1
           fi
 
@@ -215,6 +217,15 @@ jobs:
           spctl --assess --type open --context context:primary-signature -vv "$DMG"
           echo "verified=true" >> "$GITHUB_OUTPUT"
 
+      - name: Verify packaged universal app
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/FreeDock-mounted"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "build/FreeDock-$VERSION.dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          ./scripts/verify_bundle.sh "$mount/FreeDock.app" "$VERSION" "$BUILD"
+          cmp build/FreeDock.app/Contents/MacOS/FreeDock "$mount/FreeDock.app/Contents/MacOS/FreeDock"
+
       - name: Checksum final artifacts
         run: |
           set -euo pipefail
@@ -245,7 +256,7 @@ jobs:
   publish:
     name: Publish release
     needs: [build]
-    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.build.outputs.verified == 'true'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: macos-15
     timeout-minutes: 10
     permissions:
@@ -260,6 +271,8 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTARIZED: ${{ needs.build.outputs.notarized }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
@@ -276,9 +289,14 @@ jobs:
           # Create as a draft so assets land before it is public, then publish:
           # an interrupted run leaves a draft instead of a half-populated
           # release. Immutable releases then lock the tag and its assets.
+          notes="Universal macOS app for Apple Silicon and Intel. Developer ID signed and notarized."
+          if [[ "$NOTARIZED" != true ]]; then
+            notes="Universal macOS app for Apple Silicon and Intel. Ad-hoc signed and not notarized by Apple. Gatekeeper may block first launch. See the [installation guide](https://github.com/$GH_REPO#install)."
+          fi
           gh release create "$GITHUB_REF_NAME" \
             --verify-tag \
             --draft \
+            --notes "$notes" \
             --generate-notes \
             --title "FreeDock $VERSION" \
             "dist/FreeDock-$VERSION.dmg" \
