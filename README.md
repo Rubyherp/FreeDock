@@ -30,7 +30,7 @@ FreeDock runs alongside the macOS Dock. Each dock has its own apps, files, folde
 
 ## Install
 
-Build from source on a Mac with **Swift 6 or later** (no Apple Developer membership required).
+Both installation methods build FreeDock from source with **Swift 6 or later**. Apple's Command Line Tools are enough. You can install them with `xcode-select --install` and check the version with `swift --version`. Full Xcode and an Apple Developer membership are optional.
 
 **With Homebrew** (builds from source via this repository’s tap):
 
@@ -53,13 +53,33 @@ make run
 <details>
 <summary>Build tools and macOS compatibility</summary>
 
-Run `swift --version` to check your toolchain. If the tools are missing, run `xcode-select --install` or follow [Swift’s macOS setup guide](https://www.swift.org/install/macos/).
+For help installing or updating Swift, see [Swift’s macOS setup guide](https://www.swift.org/install/macos/).
 
 The app targets macOS 12 and later on Apple Silicon and Intel. Your build machine must support Swift 6. CI runs on macOS 15, and launch at login requires macOS 13 or later.
 
 Use `make bundle` to build without launching or `make release` for a universal build. [Build commands and signing details](docs/USAGE.md#build-and-development-commands)
 
 </details>
+
+## Update with Homebrew
+
+New Homebrew installs build the latest commit on `main`. To update an existing install, quit FreeDock from its menu bar icon, then run:
+
+```bash
+brew upgrade --fetch-HEAD freedock
+```
+
+If you normally launch FreeDock from Terminal, run `freedock` to reopen it.
+
+**If you copied FreeDock to Applications**, Homebrew leaves that copy unchanged. After each upgrade, reveal the updated app in Finder:
+
+```bash
+open -R "$(brew --prefix freedock)/FreeDock.app"
+```
+
+Copy the selected `FreeDock.app` with <kbd>⌘C</kbd>, open Applications with <kbd>⇧⌘A</kbd>, then paste with <kbd>⌘V</kbd>. Choose **Replace** and reopen FreeDock from Applications.
+
+If window switching or thumbnails stop working after an update, check **System Settings → Privacy & Security**. macOS may ask you to grant Accessibility or Screen Recording access again.
 
 ## Set up your docks
 
