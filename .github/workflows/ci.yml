@@ -55,6 +55,27 @@ jobs:
           echo "Checking whitespace against $BASE"
           git diff --check "$BASE" HEAD
 
+      - name: Check release tooling and install changed casks
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -euo pipefail
+          bash -n scripts/publish.sh
+          ruby -c Formula/freedock.rb
+          ruby -c Casks/freedock.rb
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]] || git diff --quiet origin/main...HEAD -- Casks; then
+            exit 0
+          fi
+          # Use the candidate cask and the actual published DMG on a clean runner.
+          brew tap rubyherp/freedock "$GITHUB_WORKSPACE"
+          if brew help trust >/dev/null 2>&1; then
+            brew trust --cask rubyherp/freedock/freedock
+          fi
+          brew install --cask rubyherp/freedock/freedock
+          ./scripts/verify_bundle.sh /Applications/FreeDock.app
+          version=$(awk -F'"' '/^  version "/ { print $2 }' Casks/freedock.rb)
+          test "$version" = "$(plutil -extract CFBundleShortVersionString raw /Applications/FreeDock.app/Contents/Info.plist)"
+
   test:
     name: Test
     needs: [lint]

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#install"><strong>Build and install</strong></a> ·
+  <a href="#install"><strong>Install</strong></a> ·
   <a href="#window-switching">Window switching</a> ·
   <a href="#quick-launch">Keyboard shortcuts</a> ·
   <a href="docs/USAGE.md">User guide</a> ·
@@ -30,17 +30,69 @@ FreeDock runs alongside the macOS Dock. Each dock has its own apps, files, folde
 
 ## Install
 
-Both Homebrew and `make` build FreeDock from source. Install **Xcode with Swift 6 or later** and open it once to finish setup. The standalone Command Line Tools can lack the SwiftUI macros FreeDock uses. No Apple Developer membership is required.
+FreeDock runs on Apple Silicon and Intel Macs with macOS 12 or later. The prebuilt app needs no Xcode.
 
-**With Homebrew** (builds from source via this repository’s tap):
+### Homebrew Cask
+
+Already using the source formula? [Switch to the cask](#switch-from-the-source-formula) first.
 
 ```bash
 brew tap Rubyherp/freedock https://github.com/Rubyherp/FreeDock.git
-brew install --HEAD Rubyherp/freedock/freedock
+brew install --cask rubyherp/freedock/freedock
+open /Applications/FreeDock.app
+```
+
+Homebrew installs the app directly in Applications. If Homebrew asks you to trust the cask, check that the source is `https://github.com/Rubyherp/FreeDock.git` before accepting.
+
+### Direct download
+
+Download the **DMG** from the [latest release](https://github.com/Rubyherp/FreeDock/releases/latest), open it and drag FreeDock into Applications.
+
+**First launch:** The prebuilt app is ad-hoc signed and has not been notarized by Apple. If macOS blocks it, verify the source before proceeding. If you trust the download, follow [Apple’s instructions for opening an unnotarized app](https://support.apple.com/en-us/102445). On recent macOS versions, try opening FreeDock once, then look for **System Settings → Privacy & Security → Open Anyway**.
+
+## Update with Homebrew
+
+Quit FreeDock from its menu bar icon, then run:
+
+```bash
+brew update
+brew upgrade --cask rubyherp/freedock/freedock
+open /Applications/FreeDock.app
+```
+
+The cask updates the Applications copy in place. If window switching or thumbnails stop working, check Accessibility and Screen Recording in **System Settings → Privacy & Security**. macOS may ask you to grant access again after an update.
+
+### Switch from the source formula
+
+Quit FreeDock. If you manually copied FreeDock into Applications, move that copy out of Applications first so Homebrew can install the cask. Keep your settings in `~/.config`.
+
+```bash
+brew update
+brew uninstall --formula rubyherp/freedock/freedock
+brew install --cask rubyherp/freedock/freedock
+open /Applications/FreeDock.app
+```
+
+Use Applications or Spotlight to launch the cask. The `freedock` Terminal launcher belongs to the source formula.
+
+### Build from source
+
+<details>
+<summary>Install the latest main branch with Homebrew or make</summary>
+
+Install **Xcode with Swift 6 or later** and open it once to finish setup. The standalone Command Line Tools can lack the SwiftUI macros FreeDock uses. No Apple Developer membership is required.
+
+**Homebrew formula**
+
+```bash
+brew tap Rubyherp/freedock https://github.com/Rubyherp/FreeDock.git
+brew install --formula --HEAD rubyherp/freedock/freedock
 freedock
 ```
 
-**Or clone and run with `make`:**
+To update, quit FreeDock and run `brew upgrade --formula --fetch-HEAD rubyherp/freedock/freedock`. Run `freedock` to reopen it. If you copied the app to Applications manually, run `open -R "$(brew --prefix freedock)/FreeDock.app"`, copy the selected app in Finder, paste into Applications and choose **Replace**.
+
+**Clone and run**
 
 ```bash
 git clone https://github.com/Rubyherp/FreeDock.git
@@ -48,38 +100,11 @@ cd FreeDock
 make run
 ```
 
-`make run` builds `build/FreeDock.app`, quits any running copy and opens the new one. To keep FreeDock in Applications, quit it and drag `FreeDock.app` there in Finder (with Homebrew, copy `$(brew --prefix freedock)/FreeDock.app` into `/Applications`).
-
-<details>
-<summary>Build tools and macOS compatibility</summary>
+`make run` builds `build/FreeDock.app`, quits any running copy and opens the new one. Use `make bundle` to build without launching or `make release` for a universal build. [Build commands and signing details](docs/USAGE.md#build-and-development-commands)
 
 Check your Swift version with `swift --version`. If the build reports that `SwiftUIMacros` is missing, run `xcode-select -p`. If it points to `/Library/Developer/CommandLineTools`, select your Xcode installation in **Xcode → Settings → Locations → Command Line Tools**, then retry the build.
 
-The app targets macOS 12 and later on Apple Silicon and Intel. Your build machine must support Swift 6. CI runs on macOS 15, and launch at login requires macOS 13 or later.
-
-Use `make bundle` to build without launching or `make release` for a universal build. [Build commands and signing details](docs/USAGE.md#build-and-development-commands)
-
 </details>
-
-## Update with Homebrew
-
-New Homebrew installs build the latest commit on `main`. To update an existing install, quit FreeDock from its menu bar icon, then run:
-
-```bash
-brew upgrade --fetch-HEAD freedock
-```
-
-If you normally launch FreeDock from Terminal, run `freedock` to reopen it.
-
-**If you copied FreeDock to Applications**, Homebrew leaves that copy unchanged. After each upgrade, reveal the updated app in Finder:
-
-```bash
-open -R "$(brew --prefix freedock)/FreeDock.app"
-```
-
-Copy the selected `FreeDock.app` with <kbd>⌘C</kbd>, open Applications with <kbd>⇧⌘A</kbd>, then paste with <kbd>⌘V</kbd>. Choose **Replace** and reopen FreeDock from Applications.
-
-If window switching or thumbnails stop working after an update, check **System Settings → Privacy & Security**. macOS may ask you to grant Accessibility or Screen Recording access again.
 
 ## Set up your docks
 

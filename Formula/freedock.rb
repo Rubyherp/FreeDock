@@ -33,8 +33,9 @@ class Freedock < Formula
         freedock
 
       To add it to Applications (so Spotlight indexes it), copy the bundle:
-        cp -R "#{opt_prefix}/FreeDock.app" /Applications/FreeDock.app
-      (Re-run that copy after `brew upgrade --fetch-HEAD freedock`.)
+        open -R "#{opt_prefix}/FreeDock.app"
+      Copy the selected app into Applications and choose Replace on upgrades.
+      Repeat after `brew upgrade --formula --fetch-HEAD rubyherp/freedock/freedock`.
 
       Local builds are ad-hoc signed, so rebuilding on upgrade may require
       re-granting Accessibility or Screen Recording access in System Settings.
