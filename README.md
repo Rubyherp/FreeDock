@@ -30,7 +30,7 @@ FreeDock runs alongside the macOS Dock. Each dock has its own apps, files, folde
 
 ## Install
 
-Both installation methods build FreeDock from source with **Swift 6 or later**. Apple's Command Line Tools are enough. You can install them with `xcode-select --install` and check the version with `swift --version`. Full Xcode and an Apple Developer membership are optional.
+Both Homebrew and `make` build FreeDock from source. Install **Xcode with Swift 6 or later** and open it once to finish setup. The standalone Command Line Tools can lack the SwiftUI macros FreeDock uses. No Apple Developer membership is required.
 
 **With Homebrew** (builds from source via this repository’s tap):
 
@@ -53,7 +53,7 @@ make run
 <details>
 <summary>Build tools and macOS compatibility</summary>
 
-For help installing or updating Swift, see [Swift’s macOS setup guide](https://www.swift.org/install/macos/).
+Check your Swift version with `swift --version`. If the build reports that `SwiftUIMacros` is missing, run `xcode-select -p`. If it points to `/Library/Developer/CommandLineTools`, select your Xcode installation in **Xcode → Settings → Locations → Command Line Tools**, then retry the build.
 
 The app targets macOS 12 and later on Apple Silicon and Intel. Your build machine must support Swift 6. CI runs on macOS 15, and launch at login requires macOS 13 or later.
 
