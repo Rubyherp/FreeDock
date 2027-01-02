@@ -1,10 +1,26 @@
-import Foundation
+import AppKit
 import Testing
 
 @testable import FreeDock
 
 @Suite("Window preview hover state")
 struct WindowPreviewHoverStateTests {
+  @MainActor
+  @Test("Non-key panel hover tracks entry and exit without intercepting clicks")
+  func inactivePanelTracking() throws {
+    _ = NSApplication.shared
+    let view = DockPointerTracker.Tracker(frame: anchor)
+    view.tracksMovement = false
+    view.updateTrackingAreas()
+    let area = try #require(view.trackingAreas.first)
+    #expect(area.options.contains([.activeAlways, .mouseEnteredAndExited, .inVisibleRect]))
+    #expect(!area.options.contains(.mouseMoved))
+    #expect(view.hitTest(CGPoint(x: anchor.midX, y: anchor.midY)) == nil)
+    view.updateTrackingAreas()
+    #expect(view.trackingAreas.count == 1)
+    #expect(view.trackingAreas.first === area)
+  }
+
   @Test("Discovery and delay converge in either order")
   func discoveryAndDelayConverge() {
     let itemID = UUID()
@@ -107,6 +123,19 @@ struct WindowPreviewHoverStateTests {
     #expect(!acceptedOldTimer)
     #expect(state.session?.itemID == secondItemID)
     #expect(state.session?.id == secondSessionID)
+  }
+
+  @Test("Panel entry before icon exit keeps the preview until panel exit")
+  func panelEnteredFirst() {
+    let id = UUID()
+    var state = presentedState(sessionID: id)
+    let entered = state.panelEntered(sessionID: id)
+    #expect(entered)
+    let iconExit = state.endIconHover()
+    #expect(iconExit == nil)
+    #expect(state.isPresented)
+    let token = state.panelExited(sessionID: id)
+    #expect(token != nil)
   }
 
   @Test("Panel entry bridges the close grace period")

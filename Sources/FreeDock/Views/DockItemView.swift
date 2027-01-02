@@ -142,7 +142,7 @@ struct DockItemView: View {
         }
       }
     )
-    .onHover(perform: updateHover)
+    .onPanelHover(updateHover)
     .onChange(of: isInteractionSuspended) { suspended in
       if suspended { updateHover(false) }
     }
